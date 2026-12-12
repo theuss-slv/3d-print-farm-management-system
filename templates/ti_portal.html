@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portal de TI & Observabilidade — {{ empresa_nome }}</title>
+    <link rel="icon" href="/favicon.ico" type="image/svg+xml">
+    <style>
+        :root {
+            --bg: #F4F7F6;
+            --surface: #FFFFFF;
+            --surface-2: #E8EFEA;
+            --border: #CBD5E1;
+            --text: #0F172A;
+            --muted: #475569;
+            --primary: #0F766E;
+            --primary-hover: #115E59;
+            --accent: #EA580C;
+            --accent-hover: #C2410C;
+            --success: #059669;
+            --warning: #D97706;
+            --danger: #DC2626;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            line-height: 1.5;
+        }
+        /* LOGIN */
+        .login-wrap {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .login-card {
+            width: 100%;
+            max-width: 420px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-top: 6px solid var(--primary);
+            border-radius: 14px;
+            padding: 32px 28px;
+            box-shadow: 0 14px 36px rgba(15, 23, 42, 0.1);
+        }
+        .login-card h1 { font-size: 22px; margin-bottom: 6px; color: var(--primary); }
+        .login-card p.sub { font-size: 13px; color: var(--muted); margin-bottom: 24px; }
+        .field { margin-bottom: 16px; }
+        .field label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+        input[type="text"], input[type="password"], input[type="time"], select {
+            width: 100%;
+            padding: 11px 14px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+            color: var(--text);
+            font-size: 14px;
+            outline: none;
+        }
+        input:focus, select:focus { background: var(--surface); border-color: var(--primary); box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.16); }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 18px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s, transform 0.1s;
+            text-decoration: none;
+            color: #fff;
+            background: var(--primary);
+        }
+        .btn:hover { background: var(--primary-hover); }
+        .btn:active { transform: translateY(1px); }
+        .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .btn-accent { background: var(--accent); color: #fff; }
+        .btn-accent:hover { background: var(--accent-hover); }
+        .btn-sec { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
+        .btn-sec:hover { background: #DCE7E0; }
+        .btn-success { background: var(--success); }
+        .btn-success:hover { background: #047857; }
+        .btn-danger { background: var(--danger); }
+        .btn-danger:hover { background: #B91C1C; }
+        .btn-full { width: 100%; padding: 12px; background: var(--accent); }
+        .btn-full:hover { background: var(--accent-hover); }
+        .alert {
+            padding: 12px 14px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 16px;
+            display: none;
+        }
+        .alert.error { background: #FEF2F2; border: 1px solid #FCA5A5; color: #991B1B; }
+        .alert.success { background: #ECFDF5; border: 1px solid #6EE7B7; color: #065F46; }
+        .alert.show { display: block; }
+
+        /* TOPBAR */
+        .topbar {
+            background: var(--primary);
+            color: #FFFFFF;
+            border-bottom: 4px solid var(--accent);
+            padding: 14px 24px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            box-shadow: 0 4px 14px rgba(15, 118, 110, 0.18);
+        }
+        .brand { display: flex; align-items: center; gap: 12px; }
+        .brand-badge {
+            width: 38px; height: 38px; border-radius: 10px;
+            background: var(--accent); color: #FFFFFF; display: flex; align-items: center; justify-content: center;
+            font-size: 18px; font-weight: 800;
+        }
+        .brand h1 { font-size: 17px; font-weight: 700; color: #FFFFFF; }
+        .brand span { font-size: 12px; color: #CCFBF1; display: block; }
+        .maancore-bg-watermark {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0.03;
+            pointer-events: none;
+            user-select: none;
+            z-index: 0;
+        }
+        .maancore-bg-watermark img { width: 280px; height: 280px; }
+        .maancore-corner-sig {
+            position: fixed;
+            bottom: 10px;
+            right: 14px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+            color: var(--muted);
+            pointer-events: none;
+            user-select: none;
+            opacity: 0.42;
+            z-index: 9999;
+        }
+        .maancore-corner-sig img { width: 16px; height: 16px; display: block; }
+        .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+        .top-actions .btn-sec { background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.28); color: #FFFFFF; }
+        .top-actions .btn-sec:hover { background: rgba(255, 255, 255, 0.24); }
+        .user-pill {
+            font-size: 13px; color: #FFFFFF;
+            background: rgba(15, 23, 42, 0.22); border: 1px solid rgba(255, 255, 255, 0.25);
+            padding: 6px 12px; border-radius: 20px; font-weight: 600;
+        }
+
+        /* TABS */
+        .container { max-width: 1280px; margin: 0 auto; padding: 20px 24px 48px; }
+        .tabs {
+            display: flex; flex-wrap: wrap; gap: 8px;
+            border-bottom: 2px solid var(--border);
+            margin-bottom: 22px; padding-bottom: 10px;
+        }
+        .tab-btn {
+            background: var(--surface-2);
+            color: var(--text);
+            border: 1px solid var(--border);
+            padding: 9px 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .tab-btn:hover { background: #DCE7E0; border-color: var(--primary); }
+        .tab-btn.active { background: var(--accent); color: #FFFFFF; border-color: var(--accent); box-shadow: 0 3px 10px rgba(234, 88, 12, 0.28); }
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; }
+
+        /* CARDS & GRID */
+        .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-bottom: 22px; }
+        .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 18px 20px;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+        }
+        .card-title { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+        .kpi-val { font-size: 24px; font-weight: 800; color: var(--primary); margin-bottom: 4px; }
+        .kpi-sub { font-size: 12px; color: var(--muted); }
+        .badge {
+            display: inline-block; padding: 3px 9px; border-radius: 999px;
+            font-size: 11px; font-weight: 700; text-transform: uppercase;
+        }
+        .badge-ok { background: #D1FAE5; color: #065F46; }
+        .badge-warn { background: #FFEDD5; color: #9A3412; }
+        .badge-err { background: #FEE2E2; color: #991B1B; }
+        .badge-info { background: #CCFBF1; color: #0F766E; }
+
+        /* TABLES */
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+        th { color: #FFFFFF; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; background: var(--primary); }
+        tbody tr:nth-child(even) td { background: #F8FAF9; }
+        tr:hover td { background: #F0FDFA; }
+
+        /* LOGS */
+        .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+        .toolbar input[type="text"] { flex: 1; min-width: 200px; }
+        .toolbar select { width: auto; min-width: 140px; }
+        .log-list {
+            max-height: 460px; overflow-y: auto;
+            background: #F8FAF9; border: 1px solid var(--border); border-radius: 10px;
+            padding: 8px; font-family: Consolas, 'Cascadia Code', monospace; font-size: 12px;
+        }
+        .log-item { padding: 8px 10px; border-bottom: 1px solid #E2E8F0; }
+        .log-item:last-child { border-bottom: none; }
+        .log-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+        .log-ts { color: #64748B; }
+        .log-msg { color: #0F172A; word-break: break-word; }
+        .log-trace {
+            margin-top: 6px; padding: 8px 10px; border-radius: 6px;
+            background: #FEF2F2; border-left: 3px solid var(--danger);
+            color: #991B1B; white-space: pre-wrap; overflow-x: auto; font-size: 11.5px;
+        }
+
+        /* QR CODE */
+        .qr-box {
+            display: flex; flex-direction: column; align-items: center; text-align: center;
+            gap: 16px; padding: 28px 20px;
+        }
+        .qr-frame {
+            background: #FFFFFF; padding: 16px; border-radius: 14px;
+            border: 2px solid var(--primary);
+            box-shadow: 0 10px 25px rgba(15, 118, 110, 0.14);
+            display: inline-block;
+        }
+        .qr-frame img { display: block; width: 240px; height: 240px; }
+        .url-box {
+            display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center;
+            background: var(--surface-2); border: 1px solid var(--border);
+            padding: 10px 14px; border-radius: 10px;
+            font-family: Consolas, monospace; font-size: 15px; color: var(--primary); font-weight: 700;
+        }
+
+        /* BACKUP */
+        .upload-zone {
+            border: 2px dashed var(--primary); border-radius: 10px; padding: 18px;
+            background: #F0FDFA; margin: 12px 0;
+        }
+        .section-title { font-size: 16px; font-weight: 700; color: var(--primary); margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+        .toggle-row { display: flex; align-items: center; gap: 10px; margin: 12px 0; font-size: 14px; color: var(--text); }
+        .toggle-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--primary); }
+
+        /* MODAL */
+        .modal-overlay {
+            position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+            display: none; align-items: center; justify-content: center; z-index: 999; padding: 20px;
+            backdrop-filter: blur(2px);
+        }
+        .modal-overlay.show { display: flex; }
+        .modal-box {
+            background: var(--surface); border: 1px solid var(--border); border-top: 6px solid var(--accent);
+            border-radius: 12px; max-width: 460px; width: 100%; padding: 24px;
+            box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22);
+        }
+        .modal-box h3 { margin-bottom: 10px; font-size: 18px; color: var(--text); }
+        .modal-box p { font-size: 14px; color: var(--muted); margin-bottom: 18px; }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+    </style>
+</head>
+<body>
+    <div class="maancore-bg-watermark" aria-hidden="true">
+        <img src="/assets/maancore_logo.svg" alt="">
+    </div>
+    <div class="maancore-corner-sig" aria-hidden="true">
+        <img src="/assets/maancore_logo.svg" alt="">
+        <span>{{ marca_dagua_licenca }}</span>
+    </div>
+
+{% if not autenticado %}
+    <div class="login-wrap">
+        <div class="login-card" {% if precisa_setup_master %}style="border-top: 6px solid var(--accent); max-width: 480px;"{% endif %}>
+            {% if precisa_setup_master %}
+                <div style="background: var(--accent); color: #FFFFFF; padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 700; margin-bottom: 14px;">
+                    ⚠️ CONFIGURAÇÃO INICIAL URGENTE — Crie o Usuário Master Principal
+                </div>
+                <h1>🔐 Primeiro Acesso — Usuário Master</h1>
+                <p class="sub">{{ empresa_nome }} · Nenhum administrador Master foi cadastrado ainda. Esta conta terá controle total e irreversível sobre o sistema.</p>
+                <div id="setup-alert" class="alert error"></div>
+                <form id="setup-master-form" onsubmit="criarMasterInicial(event)">
+                    <div class="field">
+                        <label for="setup-usuario">Usuário Master (mín. 4 caracteres)</label>
+                        <input type="text" id="setup-usuario" name="usuario" placeholder="ex: admin.master" autocomplete="username" minlength="4" required autofocus>
+                    </div>
+                    <div class="field">
+                        <label for="setup-senha">Senha Master (mín. 8 caracteres)</label>
+                        <input type="password" id="setup-senha" name="senha" placeholder="Defina uma senha forte" autocomplete="new-password" minlength="8" required>
+                    </div>
+                    <div class="field">
+                        <label for="setup-confirmar">Confirmar Senha</label>
+                        <input type="password" id="setup-confirmar" name="confirmar_senha" placeholder="Repita a senha" autocomplete="new-password" minlength="8" required>
+                    </div>
+                    <button type="submit" id="btn-setup-master" class="btn btn-full">🔐 Criar Usuário Master e Iniciar</button>
+                </form>
+            {% else %}
+                <h1>🛡️ Portal de TI & Observabilidade</h1>
+                <p class="sub">{{ empresa_nome }} · Acesso restrito a administradores</p>
+
+                {% if licenca_info %}
+                <div id="login-licenca-banner" style="padding: 10px 12px; border-radius: 8px; margin-bottom: 14px; font-size: 13px; font-weight: 600; border: 1px solid {% if licenca_info.status == 'trial' %}#D97706; background: #FFFBEB; color: #92400E;{% elif licenca_info.status in ['ativa', 'alerta_vencimento'] %}#0F766E; background: #F0FDFA; color: #0F766E;{% else %}#DC2626; background: #FEF2F2; color: #991B1B;{% endif %}">
+                    {% if licenca_info.status == 'trial' %}
+                        ⏳ Período de Teste: {{ licenca_info.dias_restantes }} dia(s) restante(s) · Até {{ licenca_info.max_impressoras }} impressoras
+                    {% elif licenca_info.status in ['ativa', 'alerta_vencimento'] %}
+                        ✅ Plano Ativo: {{ licenca_info.plano_nome }} ({{ licenca_info.cliente }}) · {{ licenca_info.limite_impressoras_texto }} — Válida até {{ licenca_info.expira_em_br }}
+                    {% else %}
+                        ⚠️ Licença Expirada — Ative uma chave válida abaixo
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                <div id="login-alert" class="alert error"></div>
+                <form id="login-form" onsubmit="fazerLogin(event)">
+                    <div class="field">
+                        <label for="usuario">Usuário Administrativo</label>
+                        <input type="text" id="usuario" name="usuario" placeholder="ex: admin.master" autocomplete="username" required autofocus>
+                    </div>
+                    <div class="field">
+                        <label for="senha">Senha</label>
+                        <input type="password" id="senha" name="senha" placeholder="••••••••" autocomplete="current-password" required>
+                    </div>
+                    <button type="submit" id="btn-login" class="btn btn-full">Entrar no Portal de TI</button>
+                </form>
+
+                {% if licenca_info %}
+                <details id="detalhes-ativar-licenca" style="margin-top: 16px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;">
+                    <summary style="cursor: pointer; font-weight: 700; font-size: 13px; color: var(--primary);">🔑 Ativar Chave de Licença</summary>
+                    <div style="margin-top: 12px;">
+                        <div style="font-size: 12px; color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                            <span>Machine ID: <strong id="login-hw-id" style="color: var(--text); font-family: Consolas, monospace;">{{ licenca_info.machine_id }}</strong></span>
+                            <button type="button" class="btn btn-sec" style="padding: 4px 10px; font-size: 11px;" onclick="copiarMachineId('{{ licenca_info.machine_id }}')">📋 Copiar ID</button>
+                        </div>
+                        <div id="lic-login-alert" class="alert"></div>
+                        <form id="form-licenca-login" onsubmit="ativarLicencaLogin(event)">
+                            <div class="field" style="margin-bottom: 8px;">
+                                <label for="lic-master-user">Usuário Master</label>
+                                <input type="text" id="lic-master-user" placeholder="ex: admin.master" required>
+                            </div>
+                            <div class="field" style="margin-bottom: 8px;">
+                                <label for="lic-master-pass">Senha Master</label>
+                                <input type="password" id="lic-master-pass" placeholder="••••••••" required>
+                            </div>
+                            <div class="field" style="margin-bottom: 10px;">
+                                <label for="lic-chave-input">Chave Ed25519 (3DFARM....)</label>
+                                <textarea id="lic-chave-input" rows="3" placeholder="Cole a chave 3DFARM.<payload>.<assinatura>" style="width:100%; padding:8px; border-radius:8px; border:1px solid var(--border); font-family:Consolas, monospace; font-size:12px;" required></textarea>
+                            </div>
+                            <button type="submit" id="btn-ativar-lic-login" class="btn btn-full" style="background: var(--primary);">🔐 Validar e Ativar Licença</button>
+                        </form>
+                    </div>
+                </details>
+                {% endif %}
+            {% endif %}
+            <div style="margin-top: 18px; text-align: center;">
+                <a href="/" style="color: var(--muted); font-size: 13px; text-decoration: none;">← Voltar para Tela de Requisição (Tablet)</a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function criarMasterInicial(ev) {
+            ev.preventDefault();
+            const btn = document.getElementById('btn-setup-master');
+            const alertBox = document.getElementById('setup-alert');
+            alertBox.className = 'alert error';
+            alertBox.textContent = '';
+
+            const usuario = document.getElementById('setup-usuario').value.trim();
+            const senha = document.getElementById('setup-senha').value;
+            const confirmar = document.getElementById('setup-confirmar').value;
+            if (senha !== confirmar) {
+                alertBox.textContent = 'As senhas informadas não coincidem.';
+                alertBox.classList.add('show');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = 'Configurando Usuário Master...';
+            try {
+                const res = await fetch('/api/ti/setup-master', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ usuario, senha, confirmar_senha: confirmar })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    alertBox.textContent = data.message || `Falha ao configurar Master (HTTP ${res.status}).`;
+                    alertBox.classList.add('show');
+                    return;
+                }
+                window.location.href = data.redirect || '/ti/login';
+            } catch (e) {
+                alertBox.textContent = 'Erro de rede ao comunicar com o servidor.';
+                alertBox.classList.add('show');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '🔐 Criar Usuário Master e Iniciar';
+            }
+        }
+
+        function copiarMachineId(hwId) {
+            if (navigator.clipboard && hwId) {
+                navigator.clipboard.writeText(hwId).catch(() => {});
+            }
+        }
+
+        async function ativarLicencaLogin(ev) {
+            ev.preventDefault();
+            const btn = document.getElementById('btn-ativar-lic-login');
+            const box = document.getElementById('lic-login-alert');
+            box.className = 'alert';
+            box.textContent = '';
+
+            btn.disabled = true;
+            btn.textContent = 'Validando assinatura Ed25519...';
+            try {
+                const res = await fetch('/api/ti/licenca', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        usuario: document.getElementById('lic-master-user').value.trim(),
+                        senha: document.getElementById('lic-master-pass').value,
+                        chave: document.getElementById('lic-chave-input').value.trim()
+                    })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    box.className = 'alert error show';
+                    box.textContent = data.message || `Erro ao ativar licença (HTTP ${res.status}).`;
+                    return;
+                }
+                box.className = 'alert ok show';
+                box.textContent = data.message || 'Licença ativada com sucesso! Recarregando...';
+                setTimeout(() => window.location.reload(), 900);
+            } catch (e) {
+                box.className = 'alert error show';
+                box.textContent = 'Erro de rede ao comunicar com o servidor.';
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '🔐 Validar e Ativar Licença';
+            }
+        }
+
+        async function fazerLogin(ev) {
+            ev.preventDefault();
+            const btn = document.getElementById('btn-login');
+            const alertBox = document.getElementById('login-alert');
+            alertBox.className = 'alert error';
+            alertBox.textContent = '';
+
+            btn.disabled = true;
+            btn.textContent = 'Autenticando...';
+            try {
+                const res = await fetch('/ti/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        usuario: document.getElementById('usuario').value.trim(),
+                        senha: document.getElementById('senha').value
+                    })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    alertBox.textContent = data.message || `Falha de autenticação (HTTP ${res.status}).`;
+                    alertBox.classList.add('show');
+                    return;
+                }
+                window.location.href = data.redirect || '/ti';
+            } catch (e) {
+                alertBox.textContent = 'Erro de rede ao comunicar com o servidor.';
+                alertBox.classList.add('show');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Entrar no Portal de TI';
+            }
+        }
+    </script>
+
+{% else %}
+    <header class="topbar">
+        <div class="brand">
+            <div class="brand-badge">TI</div>
+            <div>
+                <h1>Portal de TI & Observabilidade</h1>
+                <span>{{ empresa_nome }}</span>
+            </div>
+        </div>
+        <div class="top-actions">
+            {% if licenca_info %}
+            <span class="user-pill" style="{% if licenca_info.status == 'trial' %}background:#FFFBEB; color:#92400E; border-color:#FCD34D;{% elif licenca_info.status in ['ativa', 'alerta_vencimento'] %}background:#F0FDFA; color:#0F766E; border-color:#99F6E4;{% else %}background:#FEF2F2; color:#991B1B; border-color:#FCA5A5;{% endif %}">
+                {% if licenca_info.status == 'trial' %}⏳ Trial ({{ licenca_info.dias_restantes }}d){% elif licenca_info.status in ['ativa', 'alerta_vencimento'] %}✅ {{ licenca_info.plano_nome }}{% else %}⚠️ Expirada{% endif %}
+            </span>
+            {% endif %}
+            <span class="user-pill">👤 {{ usuario }}{% if conta_master %} · Master{% endif %}</span>
+            <a href="/?aba=requisicao" target="_blank" class="btn btn-sec">📦 Requisições</a>
+            <a href="/?aba=checklist" target="_blank" class="btn btn-sec">🔧 Check-up Máquinas</a>
+            <a href="/api/docs" target="_blank" class="btn btn-sec">📘 Swagger API</a>
+            <button onclick="fazerLogout()" class="btn btn-danger">Sair</button>
+        </div>
+    </header>
+
+    <main class="container">
+        <nav class="tabs">
+            <button class="tab-btn active" onclick="abrirAba('telemetria', this)">📊 Telemetria</button>
+            <button class="tab-btn" onclick="abrirAba('logs', this)">📜 Logs & Auditoria</button>
+            <button class="tab-btn" onclick="abrirAba('backup', this)">💾 Backup & Restauração</button>
+            <button class="tab-btn" onclick="abrirAba('qrcode', this)">📷 Pareamento Tablet (QR)</button>
+        </nav>
+
+        <!-- ABA 1: TELEMETRIA -->
+        <section id="tab-telemetria" class="tab-panel active">
+            <div class="section-title">
+                <span>Saúde da Infraestrutura em Tempo Real</span>
+                <div style="display:flex; gap:8px;">
+                    {% if conta_master %}
+                    <button class="btn btn-sec" id="btn-testar-ia" onclick="carregarTelemetria(true)">⚡ Testar Latência Gemini</button>
+                    {% endif %}
+                    <button class="btn" onclick="carregarTelemetria(false)">🔄 Atualizar</button>
+                </div>
+            </div>
+
+            <div class="grid-4">
+                <div class="card">
+                    <div class="card-title">Banco de Dados <span id="badge-db" class="badge badge-info">...</span></div>
+                    <div class="kpi-val" id="kpi-db-size">—</div>
+                    <div class="kpi-sub" id="kpi-db-meta">Carregando...</div>
+                </div>
+                <div class="card">
+                    <div class="card-title">Gemini AI <span id="badge-ia" class="badge badge-info">...</span></div>
+                    <div class="kpi-val" id="kpi-ia-lat">—</div>
+                    <div class="kpi-sub" id="kpi-ia-meta">Carregando...</div>
+                </div>
+                <div class="card">
+                    <div class="card-title">Rede & Uptime <span class="badge badge-ok">ONLINE</span></div>
+                    <div class="kpi-val" id="kpi-uptime">—</div>
+                    <div class="kpi-sub" id="kpi-rede-meta">Carregando...</div>
+                </div>
+                <div class="card">
+                    <div class="card-title">Backup Automático <span id="badge-bkp" class="badge badge-info">...</span></div>
+                    <div class="kpi-val" id="kpi-bkp-hora">—</div>
+                    <div class="kpi-sub" id="kpi-bkp-meta">Carregando...</div>
+                </div>
+            </div>
+
+            <div class="card" style="margin-bottom: 18px;">
+                <div class="section-title">
+                    <span>🔑 Licença & Plano SaaS (Offline Ed25519)</span>
+                    <span class="kpi-sub">Machine ID: <strong style="font-family: Consolas, monospace; color: var(--primary);">{{ licenca_info.machine_id if licenca_info else '—' }}</strong></span>
+                </div>
+                {% if licenca_info %}
+                <p style="font-size: 14px; color: var(--text); margin-bottom: 10px;">
+                    <strong>{{ licenca_info.mensagem }}</strong><br>
+                    <span style="font-size: 12px; color: var(--muted);">
+                        Cliente: {{ licenca_info.cliente }} · Validade: {{ licenca_info.expira_em_br }} ·
+                        Frota: {{ 'Ilimitada' if licenca_info.max_impressoras is none else ('Até ' ~ licenca_info.max_impressoras ~ ' impressoras') }} ·
+                        IA Padrões: {{ 'Sim' if licenca_info.ia_padroes else 'Não' }} ·
+                        API/Webhooks: {{ 'Sim' if licenca_info.api_externa else 'Não' }}
+                    </span>
+                </p>
+                {% if conta_master %}
+                <div id="lic-dash-alert" class="alert"></div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                    <input type="text" id="lic-dash-chave" placeholder="Cole nova chave 3DFARM.<payload>.<assinatura>" style="flex: 1; min-width: 260px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; font-family: Consolas, monospace; font-size: 12px;">
+                    <button type="button" class="btn" onclick="ativarLicencaDashboard()">🔐 Ativar Chave</button>
+                </div>
+                {% endif %}
+                {% endif %}
+            </div>
+
+            <div class="card">
+                <div class="section-title">
+                    <span>Últimas 10 Requisições Registradas</span>
+                    <span class="kpi-sub" id="telemetria-ts"></span>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Data/Hora</th>
+                                <th>Setor</th>
+                                <th>Equipamento / Impressora</th>
+                                <th>Turno</th>
+                                <th>Itens</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-pedidos">
+                            <tr><td colspan="7" style="text-align:center; color:var(--muted);">Carregando requisições...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ABA 2: LOGS & AUDITORIA -->
+        <section id="tab-logs" class="tab-panel">
+            <div class="card" style="margin-bottom: 18px;">
+                <div class="section-title">
+                    <span>Visualizador de Logs (`sistema.log`)</span>
+                    <span class="kpi-sub" id="logs-count">0 registros</span>
+                </div>
+                <div class="toolbar">
+                    <select id="filtro-log-nivel" onchange="carregarLogs()">
+                        <option value="ALL">Todos os Níveis</option>
+                        <option value="INFO">INFO</option>
+                        <option value="WARNING">WARNING</option>
+                        <option value="ERROR">ERROR</option>
+                    </select>
+                    <input type="text" id="filtro-log-busca" placeholder="🔎 Filtrar texto ou traceback nos logs..." onkeydown="if(event.key==='Enter') carregarLogs()">
+                    <button class="btn" onclick="carregarLogs()">Filtrar Logs</button>
+                </div>
+                <div id="log-list" class="log-list">
+                    <div class="log-item" style="color:var(--muted);">Carregando logs...</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="section-title">
+                    <span>Trilha de Auditoria Imutável (`auditoria`)</span>
+                    <span class="kpi-sub" id="audit-count">0 registros</span>
+                </div>
+                <div class="toolbar">
+                    <select id="filtro-audit-origem" onchange="carregarAuditoria()">
+                        <option value="ALL">Todas as Origens</option>
+                        <option value="WEB">WEB</option>
+                        <option value="DESKTOP">DESKTOP</option>
+                        <option value="API">API</option>
+                    </select>
+                    <input type="text" id="filtro-audit-busca" placeholder="🔎 Pesquisar usuário, ação ou detalhes..." onkeydown="if(event.key==='Enter') carregarAuditoria()">
+                    <button class="btn" onclick="carregarAuditoria()">Pesquisar</button>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Data/Hora</th>
+                                <th>Usuário</th>
+                                <th>Origem</th>
+                                <th>Ação</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-auditoria">
+                            <tr><td colspan="4" style="text-align:center; color:var(--muted);">Carregando auditoria...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ABA 3: BACKUP & RESTAURAÇÃO -->
+        <section id="tab-backup" class="tab-panel">
+            <div id="backup-alert" class="alert"></div>
+            <div class="grid-2" style="margin-bottom: 18px;">
+                <div class="card">
+                    <div class="section-title"><span>Backup Instantâneo & Restauração</span></div>
+                    <p class="kpi-sub" style="margin-bottom: 14px;">
+                        Gere um snapshot consistente em 1 clique (SQLite `.db` via backup atômico ou PostgreSQL `.json` transacional).
+                    </p>
+                    <a href="/api/ti/backup/download" class="btn btn-success" style="margin-bottom: 16px;">⬇️ Baixar Snapshot Agora</a>
+
+                    <hr style="border:none; border-top:1px solid var(--border); margin: 14px 0;">
+                    <div style="font-weight:700; font-size:14px; margin-bottom:6px;">Restaurar Snapshot via Navegador</div>
+                    <p class="kpi-sub">
+                        Antes de restaurar, o servidor cria automaticamente um snapshot <code>pre_restore_seguranca</code> em <code>./backups/</code>.
+                    </p>
+                    <div class="upload-zone">
+                        <input type="file" id="arquivo-restore" accept=".db,.sqlite,.json" style="width:100%; color:var(--text);">
+                    </div>
+                    <button class="btn btn-danger" onclick="abrirModalRestore()">⚠️ Validar e Restaurar Backup</button>
+                </div>
+
+                <div class="card">
+                    <div class="section-title"><span>Agendamento Diário Automático</span></div>
+                    <p class="kpi-sub" style="margin-bottom: 12px;">
+                        O agendador em background executa um backup diário no horário configurado e mantém automaticamente os <strong>14 backups diários</strong> mais recentes.
+                    </p>
+                    <div class="field">
+                        <label for="backup-horario">Horário Diário (HH:MM)</label>
+                        <input type="time" id="backup-horario" value="03:00">
+                    </div>
+                    <label class="toggle-row">
+                        <input type="checkbox" id="backup-ativo" checked>
+                        <span>Ativar backup diário automático</span>
+                    </label>
+                    <button class="btn" onclick="salvarAgendamento()">💾 Salvar Agendamento</button>
+                    <div class="kpi-sub" id="backup-ultimo-info" style="margin-top: 12px;"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="section-title"><span>Snapshots Salvos no Servidor (`./backups/`)</span></div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Arquivo</th>
+                                <th>Tipo</th>
+                                <th>Tamanho</th>
+                                <th>Modificado Em</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-backups">
+                            <tr><td colspan="4" style="text-align:center; color:var(--muted);">Nenhum snapshot encontrado.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ABA 4: PAREAMENTO TABLET QR CODE -->
+        <section id="tab-qrcode" class="tab-panel">
+            <div class="card qr-box">
+                <h2 style="font-size:20px;">📷 Pareamento Rápido de Tablets (Offline)</h2>
+                <p class="kpi-sub" style="max-width: 540px;">
+                    Aponte a câmera do tablet ou celular conectado à mesma rede Wi-Fi para abrir imediatamente a tela de requisições da Fazenda 3D. QR Code SVG gerado 100% offline no servidor.
+                </p>
+                <div class="qr-frame">
+                    <img id="qr-img" src="/api/ti/qrcode.svg" alt="QR Code de acesso ao Tablet">
+                </div>
+                <div class="url-box">
+                    <span id="tablet-url-text">{{ url_tablet }}</span>
+                    <button class="btn btn-sec" onclick="copiarUrlTablet()">📋 Copiar URL</button>
+                </div>
+                <div id="copy-feedback" class="kpi-sub" style="color:#059669; font-weight:700; min-height:18px;"></div>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODAL CONFIRMAÇÃO RESTORE -->
+    <div id="modal-restore" class="modal-overlay">
+        <div class="modal-box">
+            <h3>⚠️ Confirmar Restauração do Banco</h3>
+            <p id="modal-restore-msg">Tem certeza que deseja substituir os dados atuais pelo snapshot selecionado? Um backup de segurança prévio será salvo automaticamente.</p>
+            <div class="modal-actions">
+                <button class="btn btn-sec" onclick="fecharModalRestore()">Cancelar</button>
+                <button class="btn btn-danger" id="btn-confirm-restore" onclick="executarRestore()">Sim, Restaurar Agora</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const CSRF_TOKEN = {{ (csrf_token or '')|tojson }};
+
+        function esc(str) {
+            return String(str ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+        }
+
+        function fmtData(iso) {
+            if (!iso) return '—';
+            try { return new Date(iso).toLocaleString('pt-BR'); } catch { return iso; }
+        }
+
+        function abrirAba(id, btn) {
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('tab-' + id).classList.add('active');
+            if (btn) btn.classList.add('active');
+            if (id === 'logs') { carregarLogs(); carregarAuditoria(); }
+            if (id === 'backup') { carregarTelemetria(false); }
+            if (id === 'qrcode') { document.getElementById('qr-img').src = '/api/ti/qrcode.svg?t=' + Date.now(); }
+        }
+
+        async function ativarLicencaDashboard() {
+            const inp = document.getElementById('lic-dash-chave');
+            const box = document.getElementById('lic-dash-alert');
+            const chave = (inp ? inp.value : '').trim();
+            if (!chave) {
+                box.className = 'alert error show';
+                box.textContent = 'Cole uma chave de licença 3DFARM.... antes de ativar.';
+                return;
+            }
+            box.className = 'alert';
+            try {
+                const res = await fetch('/api/ti/licenca', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF_TOKEN },
+                    body: JSON.stringify({ chave })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    box.className = 'alert error show';
+                    box.textContent = data.message || `Falha ao ativar licença (HTTP ${res.status}).`;
+                    return;
+                }
+                box.className = 'alert ok show';
+                box.textContent = data.message || 'Licença ativada com sucesso! Recarregando...';
+                setTimeout(() => window.location.reload(), 900);
+            } catch (e) {
+                box.className = 'alert error show';
+                box.textContent = 'Erro de rede ao ativar licença.';
+            }
+        }
+
+        async function fazerLogout() {
+            await fetch('/ti/logout', { method: 'POST' });
+            window.location.href = '/ti/login';
+        }
+
+        function renderBadgeStatusPedido(st) {
+            const mapa = {
+                pendente: 'badge-warn',
+                em_separacao: 'badge-info',
+                realizado: 'badge-ok',
+                cancelado: 'badge-err'
+            };
+            return `<span class="badge ${mapa[st] || 'badge-info'}">${esc(st)}</span>`;
+        }
+
+        async function carregarTelemetria(testarIA = false) {
+            {% if conta_master %}
+            const btnIA = document.getElementById('btn-testar-ia');
+            {% else %}
+            const btnIA = null;
+            testarIA = false;
+            {% endif %}
+            if (testarIA && btnIA) { btnIA.disabled = true; btnIA.textContent = '⏳ Medindo Gemini...'; }
+            try {
+                const res = await fetch('/api/ti/telemetria' + (testarIA ? '?testar_ia=true' : ''));
+                if (res.status === 401) { window.location.href = '/ti/login'; return; }
+                const d = await res.json();
+
+                // Banco
+                const b = d.banco || {};
+                const badgeDb = document.getElementById('badge-db');
+                badgeDb.textContent = b.conectado ? 'CONECTADO' : 'OFFLINE';
+                badgeDb.className = 'badge ' + (b.conectado ? 'badge-ok' : 'badge-err');
+                document.getElementById('kpi-db-size').textContent = `${b.tamanho_mb ?? 0} MB`;
+                document.getElementById('kpi-db-meta').textContent = `${(b.dialeto || '').toUpperCase()} · ${b.alvo || ''}`;
+
+                // Gemini
+                const g = d.gemini || {};
+                const badgeIa = document.getElementById('badge-ia');
+                if (g.online === true) { badgeIa.textContent = 'ONLINE'; badgeIa.className = 'badge badge-ok'; }
+                else if (g.configurada) { badgeIa.textContent = g.online === false ? 'FALHA' : 'CONFIGURADA'; badgeIa.className = 'badge ' + (g.online === false ? 'badge-err' : 'badge-info'); }
+                else { badgeIa.textContent = 'SEM CHAVE'; badgeIa.className = 'badge badge-warn'; }
+                document.getElementById('kpi-ia-lat').textContent = g.latencia_ms != null ? `${g.latencia_ms} ms` : (g.configurada ? 'Pronta' : 'Inativa');
+                document.getElementById('kpi-ia-meta').textContent = `${g.modelo || ''} · ${g.mensagem || ''}`;
+
+                // Servidor
+                const s = d.servidor || {};
+                document.getElementById('kpi-uptime').textContent = s.uptime_formatado || '0m';
+                document.getElementById('kpi-rede-meta').textContent = `${s.ip_local}:${s.porta}`;
+                document.getElementById('tablet-url-text').textContent = s.url_tablet || '';
+                document.getElementById('telemetria-ts').textContent = 'Atualizado em ' + fmtData(s.timestamp);
+
+                // Backup
+                const bkp = d.backup || {};
+                const badgeBkp = document.getElementById('badge-bkp');
+                badgeBkp.textContent = bkp.ativo ? 'ATIVO' : 'PAUSADO';
+                badgeBkp.className = 'badge ' + (bkp.ativo ? 'badge-ok' : 'badge-warn');
+                document.getElementById('kpi-bkp-hora').textContent = bkp.horario || '03:00';
+                document.getElementById('kpi-bkp-meta').textContent = `Retenção: ${bkp.retencao_dias || 14} dias · ${(bkp.backups_recentes || []).length} arquivos`;
+
+                document.getElementById('backup-horario').value = bkp.horario || '03:00';
+                document.getElementById('backup-ativo').checked = !!bkp.ativo;
+                document.getElementById('backup-ultimo-info').textContent = bkp.ultimo_backup_auto
+                    ? 'Último backup automático: ' + fmtData(bkp.ultimo_backup_auto)
+                    : 'Nenhum backup automático executado ainda.';
+
+                // Tabela últimas requisições
+                const tbodyP = document.getElementById('tbody-pedidos');
+                const reqs = d.ultimas_requisicoes || [];
+                if (!reqs.length) {
+                    tbodyP.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--muted);">Nenhuma requisição registrada ainda.</td></tr>';
+                } else {
+                    tbodyP.innerHTML = reqs.map(r => `
+                        <tr>
+                            <td><strong>#${r.id}</strong></td>
+                            <td>${esc(fmtData(r.criado_em))}</td>
+                            <td>${esc(r.setor)}</td>
+                            <td>${esc(r.equipamento || '—')}</td>
+                            <td>${esc(r.turno)}</td>
+                            <td>${r.total_itens}</td>
+                            <td>${renderBadgeStatusPedido(r.status)}</td>
+                        </tr>
+                    `).join('');
+                }
+
+                // Tabela backups
+                const tbodyB = document.getElementById('tbody-backups');
+                const listaB = bkp.backups_recentes || [];
+                if (!listaB.length) {
+                    tbodyB.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--muted);">Nenhum snapshot salvo ainda em ./backups/.</td></tr>';
+                } else {
+                    tbodyB.innerHTML = listaB.map(x => `
+                        <tr>
+                            <td><code>${esc(x.arquivo)}</code></td>
+                            <td><span class="badge badge-info">${esc(x.tipo)}</span></td>
+                            <td>${x.tamanho_mb} MB (${x.tamanho_bytes} B)</td>
+                            <td>${esc(fmtData(x.modificado_em))}</td>
+                        </tr>
+                    `).join('');
+                }
+            } catch (err) {
+                console.error('Erro telemetria:', err);
+            } finally {
+                if (testarIA && btnIA) { btnIA.disabled = false; btnIA.textContent = '⚡ Testar Latência Gemini'; }
+            }
+        }
+
+        async function carregarLogs() {
+            const nivel = document.getElementById('filtro-log-nivel').value;
+            const busca = document.getElementById('filtro-log-busca').value.trim();
+            const url = `/api/ti/logs?nivel=${encodeURIComponent(nivel)}&busca=${encodeURIComponent(busca)}&limite=200`;
+            const res = await fetch(url);
+            if (res.status === 401) { window.location.href = '/ti/login'; return; }
+            const d = await res.json();
+            const logs = d.logs || [];
+            document.getElementById('logs-count').textContent = `${logs.length} registro(s)`;
+            const box = document.getElementById('log-list');
+            if (!logs.length) {
+                box.innerHTML = '<div class="log-item" style="color:var(--muted);">Nenhum registro encontrado para o filtro aplicado.</div>';
+                return;
+            }
+            box.innerHTML = logs.map(l => {
+                const cls = l.nivel === 'ERROR' || l.nivel === 'CRITICAL' ? 'badge-err' : (l.nivel === 'WARNING' ? 'badge-warn' : 'badge-info');
+                const det = l.detalhes ? `<div class="log-trace">${esc(l.detalhes)}</div>` : '';
+                return `
+                    <div class="log-item">
+                        <div class="log-head">
+                            <span class="log-ts">${esc(l.timestamp)}</span>
+                            <span class="badge ${cls}">${esc(l.nivel)}</span>
+                            <span class="log-msg">${esc(l.mensagem)}</span>
+                        </div>
+                        ${det}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function carregarAuditoria() {
+            const origem = document.getElementById('filtro-audit-origem').value;
+            const busca = document.getElementById('filtro-audit-busca').value.trim();
+            const url = `/api/ti/auditoria?origem=${encodeURIComponent(origem)}&busca=${encodeURIComponent(busca)}&limite=100`;
+            const res = await fetch(url);
+            if (res.status === 401) { window.location.href = '/ti/login'; return; }
+            const d = await res.json();
+            const regs = d.registros || [];
+            document.getElementById('audit-count').textContent = `${regs.length} registro(s)`;
+            const tbody = document.getElementById('tbody-auditoria');
+            if (!regs.length) {
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--muted);">Nenhum registro de auditoria encontrado.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = regs.map(r => `
+                <tr>
+                    <td>${esc(fmtData(r.data_hora))}</td>
+                    <td><strong>${esc(r.usuario)}</strong></td>
+                    <td><span class="badge badge-info">${esc(r.origem)}</span></td>
+                    <td>${esc(r.acao)}</td>
+                </tr>
+            `).join('');
+        }
+
+        function mostrarAlertaBackup(tipo, msg) {
+            const el = document.getElementById('backup-alert');
+            el.className = `alert ${tipo} show`;
+            el.textContent = msg;
+        }
+
+        function abrirModalRestore() {
+            const inp = document.getElementById('arquivo-restore');
+            if (!inp.files || !inp.files.length) {
+                mostrarAlertaBackup('error', 'Selecione um arquivo de snapshot (.db ou .json) antes de restaurar.');
+                return;
+            }
+            document.getElementById('modal-restore-msg').textContent =
+                `Deseja restaurar o banco a partir de "${inp.files[0].name}"? Um backup de segurança (pre_restore_seguranca) será criado antes da aplicação.`;
+            document.getElementById('modal-restore').classList.add('show');
+        }
+
+        function fecharModalRestore() {
+            document.getElementById('modal-restore').classList.remove('show');
+        }
+
+        async function executarRestore() {
+            const inp = document.getElementById('arquivo-restore');
+            const btn = document.getElementById('btn-confirm-restore');
+            if (!inp.files || !inp.files.length) return;
+            const fd = new FormData();
+            fd.append('arquivo', inp.files[0]);
+            fd.append('csrf_token', CSRF_TOKEN);
+
+            btn.disabled = true;
+            btn.textContent = 'Restaurando...';
+            try {
+                const res = await fetch('/api/ti/backup/restore', {
+                    method: 'POST',
+                    headers: { 'X-CSRF-Token': CSRF_TOKEN },
+                    body: fd
+                });
+                const data = await res.json().catch(() => ({}));
+                fecharModalRestore();
+                if (!res.ok) {
+                    mostrarAlertaBackup('error', data.message || `Falha na restauração (HTTP ${res.status}).`);
+                } else {
+                    const seg = data.detalhes?.backup_seguranca ? ` (Segurança prévia: ${data.detalhes.backup_seguranca})` : '';
+                    mostrarAlertaBackup('success', (data.message || 'Restauração concluída!') + seg);
+                    inp.value = '';
+                    carregarTelemetria(false);
+                }
+            } catch (e) {
+                fecharModalRestore();
+                mostrarAlertaBackup('error', 'Erro de rede ao enviar arquivo de backup.');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Sim, Restaurar Agora';
+            }
+        }
+
+        async function salvarAgendamento() {
+            const horario = document.getElementById('backup-horario').value;
+            const ativo = document.getElementById('backup-ativo').checked;
+            try {
+                const res = await fetch('/api/ti/backup/agendamento', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-Token': CSRF_TOKEN
+                    },
+                    body: JSON.stringify({ horario, ativo })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    mostrarAlertaBackup('error', data.message || 'Erro ao salvar agendamento.');
+                } else {
+                    mostrarAlertaBackup('success', data.message || 'Agendamento salvo!');
+                    carregarTelemetria(false);
+                }
+            } catch (e) {
+                mostrarAlertaBackup('error', 'Erro de rede ao salvar agendamento.');
+            }
+        }
+
+        async function copiarUrlTablet() {
+            const url = document.getElementById('tablet-url-text').textContent.trim();
+            try {
+                await navigator.clipboard.writeText(url);
+                document.getElementById('copy-feedback').textContent = '✅ URL copiada para a área de transferência!';
+                setTimeout(() => { document.getElementById('copy-feedback').textContent = ''; }, 3000);
+            } catch {
+                document.getElementById('copy-feedback').textContent = 'Copie manualmente: ' + url;
+            }
+        }
+
+        carregarTelemetria(false);
+        setInterval(() => {
+            if (document.getElementById('tab-telemetria').classList.contains('active')) {
+                carregarTelemetria(false);
+            }
+        }, 15000);
+    </script>
+{% endif %}
+</body>
+</html>

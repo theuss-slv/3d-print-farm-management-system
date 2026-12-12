@@ -1,0 +1,35 @@
+# Segredos, credenciais, licenças, chaves privadas e área restrita do fornecedor
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.lic
+license.lic
+private_license_key.pem
+clientes_emitidos.json
+_fornecedor_privado/
+
+# Bancos de dados locais e backups
+*.db
+*.sqlite*
+backups/
+
+# Exportações e logs operacionais
+Requisicoes_Exportadas/
+Requisicoes_Rede/
+sistema.log*
+
+# Artefatos Python, PyInstaller e IDEs
+__pycache__/
+*.py[cod]
+*$py.class
+build/
+dist/
+*.spec
+pacote_atualizacao/
+.venv/
+venv/
+.pytest_cache/
+.vscode/
+.idea/

@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Operação Fazenda 3D — Insumos & Checklist</title>
+    <link rel="icon" href="/favicon.ico" type="image/svg+xml">
+    <style>
+        body, html { margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #F4F7F6; color: #0F172A; height: 100%; }
+        .container { position: relative; z-index: 1; padding: 18px 20px 80px; max-width: 860px; margin: 0 auto; }
+        h2 { color: #0F766E; text-align: center; font-size: 25px; margin: 8px 0 4px; text-transform: uppercase; letter-spacing: 0.8px; font-weight: 800; }
+        .aviso { text-align: center; color: #475569; font-size: 15px; margin-bottom: 18px; }
+
+        /* MODE SWITCHER & LIVE STATUS PILL */
+        .sse-bar { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+        .sse-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; border: 1px solid #99F6E4; background: #F0FDFA; color: #0F766E; transition: all 0.2s; }
+        .sse-pill.reconectando { border-color: #FDBA74; background: #FFF7ED; color: #EA580C; }
+        .mode-switcher { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: #E8EFEA; padding: 6px; border-radius: 14px; margin-bottom: 18px; border: 1px solid #CBD5E1; }
+        .mode-btn { padding: 14px 12px; border: none; border-radius: 10px; font-size: 16px; font-weight: 700; cursor: pointer; background: transparent; color: #475569; transition: all 0.2s; }
+        .mode-btn.active { background: #0F766E; color: #FFFFFF; box-shadow: 0 4px 12px rgba(15, 118, 110, 0.28); }
+        .tab-section { display: none; }
+        .tab-section.active { display: block; }
+
+        select, input, textarea { width: 100%; padding: 14px; margin-bottom: 12px; border-radius: 10px; border: 1px solid #CBD5E1; font-size: 16px; box-sizing: border-box; background-color: #FFFFFF; color: #0F172A; box-shadow: 0px 2px 5px rgba(15,23,42,0.04); transition: border-color 0.2s, box-shadow 0.2s; font-family: inherit; }
+        select:focus, input:focus, textarea:focus { outline: none; border-color: #0F766E; box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.16); }
+        .produto-item { display: flex; justify-content: space-between; align-items: center; background-color: #FFFFFF; padding: 14px 18px; margin-bottom: 10px; border-radius: 12px; border: 1px solid #E2E8F0; border-left: 6px solid #0F766E; box-shadow: 0px 3px 6px rgba(15,23,42,0.05); }
+        .produto-item.alerta-critico { border-left-color: #DC2626; background-color: #FFF5F5; }
+        .produto-item.alerta-minimo { border-left-color: #EA580C; background-color: #FFFBF5; }
+        .produto-info { flex-grow: 1; font-size: 17px; font-weight: 600; color: #0F172A; }
+        .produto-codigo { display: block; color: #475569; font-size: 13px; font-weight: normal; margin-top: 3px; }
+        .produto-estoque { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 4px; margin-top: 4px; margin-right: 4px; }
+        .estoque-ok { color: #059669; background: #ECFDF5; }
+        .estoque-baixo { color: #D97706; background: #FFFBEB; }
+        .estoque-critico { color: #DC2626; background: #FEF2F2; }
+        .badge-material { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; margin-top: 4px; margin-right: 3px; background: #CCFBF1; color: #0F766E; }
+        .badge-drybox { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; margin-top: 4px; background: #FFEDD5; color: #C2410C; }
+        .controles { display: flex; align-items: center; flex-shrink: 0; }
+        .qtd-btn { width: 44px; height: 44px; font-size: 22px; font-weight: bold; border: none; border-radius: 10px; display: flex; justify-content: center; align-items: center; cursor: pointer; box-shadow: 0px 2px 4px rgba(0,0,0,0.08); transition: transform 0.1s, background-color 0.15s; }
+        .qtd-btn.menos { background-color: #E8EFEA; color: #0F172A; border: 1px solid #CBD5E1; }
+        .qtd-btn.menos:active { background-color: #CBD5E1; transform: scale(0.95); }
+        .qtd-btn.mais { background-color: #0F766E; color: #FFFFFF; }
+        .qtd-btn.mais:active { background-color: #115E59; transform: scale(0.95); }
+        .qtd-valor { margin: 0 14px; font-size: 22px; font-weight: bold; min-width: 32px; text-align: center; color: #0F172A; }
+        .btn-enviar { width: 100%; background-color: #EA580C; color: white; font-weight: bold; font-size: 19px; padding: 17px; border: none; border-radius: 10px; margin-top: 14px; margin-bottom: 30px; box-shadow: 0px 5px 15px rgba(234, 88, 12, 0.35); cursor: pointer; transition: background-color 0.2s, transform 0.1s; }
+        .btn-enviar:hover { background-color: #C2410C; }
+        .btn-enviar:active { background-color: #C2410C; transform: translateY(2px); }
+        .btn-enviar:disabled { opacity: 0.65; cursor: not-allowed; }
+        .label-campo { display: block; color: #475569; font-size: 12px; font-weight: 700; margin-bottom: 5px; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+        /* CHECKLIST FLEET CARDS */
+        .frota-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-bottom: 20px; }
+        .imp-card { background: #FFFFFF; border: 2px solid #CBD5E1; border-radius: 12px; padding: 14px; cursor: pointer; transition: all 0.15s; box-shadow: 0 2px 6px rgba(15,23,42,0.04); }
+        .imp-card:hover { border-color: #0F766E; }
+        .imp-card.selected { border-color: #EA580C; background: #FFF7ED; box-shadow: 0 4px 12px rgba(234,88,12,0.18); }
+        .imp-card-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; }
+        .imp-nome { font-weight: 700; font-size: 15px; color: #0F172A; }
+        .imp-meta { font-size: 12px; color: #475569; margin-top: 3px; }
+        .status-pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+        .st-disponivel { background: #D1FAE5; color: #065F46; }
+        .st-alerta { background: #FFEDD5; color: #9A3412; }
+        .st-manutencao { background: #FEE2E2; color: #991B1B; }
+        .st-imprimindo { background: #CCFBF1; color: #0F766E; }
+        .st-offline { background: #E2E8F0; color: #475569; }
+
+        /* FORMULÁRIO CHECKLIST */
+        .form-card { background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 14px; padding: 18px; margin-bottom: 14px; box-shadow: 0 2px 8px rgba(15,23,42,0.04); }
+        .form-card-title { font-size: 15px; font-weight: 800; color: #0F766E; margin: 0 0 12px 0; display: flex; align-items: center; gap: 6px; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        @media (max-width: 560px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+        .pill-group { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+        .choice-pill { padding: 12px 8px; border: 2px solid #CBD5E1; border-radius: 10px; background: #E8EFEA; color: #0F172A; font-size: 14px; font-weight: 700; cursor: pointer; text-align: center; transition: all 0.15s; }
+        .choice-pill.active-ok { border-color: #059669; background: #D1FAE5; color: #065F46; }
+        .choice-pill.active-warn { border-color: #EA580C; background: #FFEDD5; color: #9A3412; }
+        .choice-pill.active-err { border-color: #DC2626; background: #FEE2E2; color: #991B1B; }
+
+        .check-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; margin-bottom: 8px; }
+        .check-toggle { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-radius: 10px; border: 2px solid #059669; background: #ECFDF5; color: #065F46; font-weight: 700; font-size: 14px; cursor: pointer; user-select: none; transition: all 0.15s; }
+        .check-toggle.falha { border-color: #DC2626; background: #FEF2F2; color: #991B1B; }
+
+        /* MODAIS */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(15, 23, 42, 0.55); display: none; justify-content: center; align-items: center; z-index: 9999; backdrop-filter: blur(2px); }
+        .modal-content { background-color: #FFFFFF; width: 88%; max-width: 440px; padding: 30px 24px; border-radius: 14px; text-align: center; border-top: 8px solid #0F766E; box-shadow: 0px 15px 35px rgba(15,23,42,0.22); }
+        .modal-content h3 { color: #0F766E; font-size: 22px; margin: 0 0 10px 0; font-weight: 700; }
+        .modal-content p { color: #334155; font-size: 15px; line-height: 1.5; margin-bottom: 20px; font-weight: 500; white-space: pre-line; }
+        .btn-modal { background-color: #0F766E; color: #FFFFFF; font-weight: bold; font-size: 16px; padding: 11px 24px; border: none; border-radius: 8px; cursor: pointer; transition: background-color 0.2s; }
+        .btn-modal:active { background-color: #115E59; }
+        .btn-modal-warn { background-color: #EA580C; color: #FFFFFF; font-weight: bold; font-size: 15px; padding: 11px 18px; border: none; border-radius: 8px; cursor: pointer; }
+        .btn-modal-warn:active { background-color: #C2410C; }
+        .btn-modal-sec { background-color: #E8EFEA; color: #0F172A; font-weight: bold; font-size: 16px; padding: 11px 24px; border: 1px solid #CBD5E1; border-radius: 8px; cursor: pointer; }
+        .modal-btns { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+
+        /* ASSINATURA E MARCA D'ÁGUA DISCRETAS MAANCORE (NÃO BLOQUEANTES) */
+        .maancore-bg-watermark { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0.03; pointer-events: none; user-select: none; z-index: 0; }
+        .maancore-bg-watermark img { width: 280px; height: 280px; }
+        .maancore-corner-sig { position: fixed; bottom: 10px; right: 14px; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #475569; pointer-events: none; user-select: none; opacity: 0.42; z-index: 9999; }
+        .maancore-corner-sig img { width: 16px; height: 16px; display: block; }
+    </style>
+</head>
+<body>
+
+    <!-- TAGS DE ÁUDIO -->
+    <audio id="som-sucesso" src="/static/sucesso.mp3" preload="auto"></audio>
+    <audio id="som-erro" src="/static/erro.mp3" preload="auto"></audio>
+
+    <!-- Modal Notificação Dinâmica (com ação opcional de reposição rápida) -->
+    <div id="modal-customizado" class="modal-overlay">
+        <div class="modal-content">
+            <h3 id="modal-titulo">Título</h3>
+            <p id="modal-mensagem">Mensagem</p>
+            <div class="modal-btns">
+                <button id="btn-modal-acao-extra" class="btn-modal-warn" style="display:none;" onclick="executarAcaoExtraModal()">⚡ Requisitar Novo Carretel Agora</button>
+                <button onclick="fecharModal()" class="btn-modal">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Confirmação com Cancelar -->
+    <div id="modal-confirmacao" class="modal-overlay">
+        <div class="modal-content">
+            <h3 id="confirm-titulo">Confirmar</h3>
+            <p id="confirm-mensagem">Tem certeza?</p>
+            <div class="modal-btns">
+                <button id="confirm-cancelar" class="btn-modal-sec">Revisar Itens</button>
+                <button id="confirm-ok" class="btn-modal">Enviar Mesmo Assim</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- STATUS DE SINCRONIZAÇÃO EM TEMPO REAL (SSE) -->
+        <div class="sse-bar">
+            <span id="sse-pill" class="sse-pill">⚡ Tempo Real</span>
+        </div>
+
+        <!-- SELETOR DE MODO OPERACIONAL -->
+        <div class="mode-switcher">
+            <button id="tab-btn-req" class="mode-btn active" onclick="trocarModo('requisicao')">📦 Requisição de Insumos</button>
+            <button id="tab-btn-chk" class="mode-btn" onclick="trocarModo('checklist')">🔧 Checklist de Máquinas</button>
+        </div>
+
+        <!-- ========================================================== -->
+        <!-- MODO 1: REQUISIÇÃO DE INSUMOS                              -->
+        <!-- ========================================================== -->
+        <div id="secao-requisicao" class="tab-section active">
+            <h2>🖨️ Requisição de Insumos 3D</h2>
+            <div class="aviso">Selecione o setor, equipamento e os insumos necessários para a produção.</div>
+
+            <label class="label-campo">Setor Operacional</label>
+            <select id="setor" onchange="aoMudarSetor()">
+                <option value="" disabled selected>Carregando setores...</option>
+            </select>
+
+            <label class="label-campo">Equipamento / Impressora (opcional)</label>
+            <input type="text" id="equipamento" placeholder="ex: Bambu Lab X1C #01, Prusa MK4 #01, Elegoo Saturn 3 Ultra..." style="margin-bottom: 18px;">
+
+            <!-- Bloco de Sugestão Inteligente (IA) -->
+            <div id="bloco-ia-sugestao" style="display:none; background-color: #F0FDFA; border: 1px solid #99F6E4; border-left: 6px solid #0F766E; border-radius: 10px; padding: 14px 18px; margin-bottom: 18px; box-shadow: 0 2px 6px rgba(15,23,42,0.04);">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                    <div>
+                        <strong style="color: #0F766E; font-size: 15px;">✨ Sugestão Inteligente por Padrão (IA):</strong>
+                        <div id="ia-sugestao-texto" style="font-size: 13px; color: #475569; margin-top: 3px;">Consultando padrões de consumo...</div>
+                    </div>
+                    <button id="btn-aplicar-ia" onclick="aplicarSugestaoIA()" style="background-color: #EA580C; color: #FFFFFF; font-weight: bold; font-size: 14px; border: none; padding: 9px 16px; border-radius: 8px; cursor: pointer; white-space: nowrap;">⚡ Preencher Padrão</button>
+                </div>
+            </div>
+
+            <input type="text" id="busca" placeholder="🔍 Buscar insumo pelo nome, código ou material..." onkeyup="filtrar()">
+
+            <div id="lista-produtos"></div>
+
+            <button class="btn-enviar" onclick="enviarRequisicao()">📦 ENVIAR PEDIDO</button>
+        </div>
+
+        <!-- ========================================================== -->
+        <!-- MODO 2: CHECKLIST OPERACIONAL DE MÁQUINAS                  -->
+        <!-- ========================================================== -->
+        <div id="secao-checklist" class="tab-section">
+            <h2>🔧 Checklist de Máquinas 3D</h2>
+            <div class="aviso">Inspecione filamento, temperaturas, nivelamento e estado mecânico antes de iniciar ou trocar de turno.</div>
+
+            <!-- Cards de Status ao Vivo da Frota -->
+            <div id="frota-cards" class="frota-grid"></div>
+
+            <!-- Identificação da Inspeção -->
+            <div class="form-card">
+                <div class="form-card-title">1. Equipamento & Turno</div>
+                <div class="grid-2">
+                    <div>
+                        <label class="label-campo">Impressora 3D</label>
+                        <select id="chk-impressora" onchange="aoSelecionarImpressoraChecklist()"></select>
+                    </div>
+                    <div>
+                        <label class="label-campo">Momento da Inspeção</label>
+                        <select id="chk-momento">
+                            <option value="pre_impressao">Antes de Rodar (Pré-Impressão)</option>
+                            <option value="troca_turno">Troca de Turno</option>
+                            <option value="pos_manutencao">Pós-Manutenção</option>
+                        </select>
+                    </div>
+                </div>
+                <label class="label-campo">Nome do Operador</label>
+                <input type="text" id="chk-operador" placeholder="Digite seu nome (ex: Carlos Silva)">
+            </div>
+
+            <!-- Filamento / Resina Carregado -->
+            <div class="form-card">
+                <div class="form-card-title">2. Filamento / Resina Carregado</div>
+                <div class="grid-2">
+                    <div>
+                        <label class="label-campo">Material Carregado na Máquina</label>
+                        <select id="chk-filamento"></select>
+                    </div>
+                    <div>
+                        <label class="label-campo">Peso Estimado no Carretel (g - opcional)</label>
+                        <input type="number" id="chk-peso-g" step="10" min="0" placeholder="ex: 650">
+                    </div>
+                </div>
+                <label class="label-campo">Nível Atual do Filamento / Resina</label>
+                <div class="pill-group" id="grupo-nivel">
+                    <button type="button" class="choice-pill active-ok" data-val="suficiente" onclick="selecionarNivel('suficiente', this)">🟢 Suficiente</button>
+                    <button type="button" class="choice-pill" data-val="acabando" onclick="selecionarNivel('acabando', this)">🟡 Acabando</button>
+                    <button type="button" class="choice-pill" data-val="sem_filamento" onclick="selecionarNivel('sem_filamento', this)">🔴 Sem Filamento</button>
+                </div>
+            </div>
+
+            <!-- Checkup de Temperatura -->
+            <div class="form-card">
+                <div class="form-card-title">3. Checkup de Temperaturas (°C)</div>
+                <div class="grid-2">
+                    <div>
+                        <label class="label-campo">Temp. Bico Atual (°C)</label>
+                        <input type="number" id="chk-temp-bico-atual" step="0.5" placeholder="ex: 215">
+                    </div>
+                    <div>
+                        <label class="label-campo">Temp. Bico Alvo (°C)</label>
+                        <input type="number" id="chk-temp-bico-alvo" step="0.5" placeholder="ex: 215">
+                    </div>
+                    <div>
+                        <label class="label-campo">Temp. Mesa Atual (°C)</label>
+                        <input type="number" id="chk-temp-mesa-atual" step="0.5" placeholder="ex: 60">
+                    </div>
+                    <div>
+                        <label class="label-campo">Temp. Mesa Alvo (°C)</label>
+                        <input type="number" id="chk-temp-mesa-alvo" step="0.5" placeholder="ex: 60">
+                    </div>
+                </div>
+                <div class="check-grid" style="margin-top:4px;">
+                    <div id="tgl-temperatura" class="check-toggle" onclick="alternarCheck('temperatura_ok', this)">
+                        <span>🌡️ Temperatura OK</span><span>✅ SIM</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Nivelamento & Estado Mecânico -->
+            <div class="form-card">
+                <div class="form-card-title">4. Nivelamento & Estado Geral</div>
+                <div class="check-grid">
+                    <div id="tgl-nivelamento" class="check-toggle" onclick="alternarCheck('nivelamento_ok', this)">
+                        <span>📐 Nivelamento OK</span><span>✅ SIM</span>
+                    </div>
+                    <div id="tgl-limpeza" class="check-toggle" onclick="alternarCheck('limpeza_mesa_cuba_ok', this)">
+                        <span>🧼 Limpeza Mesa/Cuba</span><span>✅ SIM</span>
+                    </div>
+                    <div id="tgl-extrusora" class="check-toggle" onclick="alternarCheck('extrusora_bico_ok', this)">
+                        <span>🔩 Extrusora / Bico OK</span><span>✅ SIM</span>
+                    </div>
+                    <div id="tgl-correias" class="check-toggle" onclick="alternarCheck('correias_eixos_ok', this)">
+                        <span>⚙️ Correias e Eixos OK</span><span>✅ SIM</span>
+                    </div>
+                </div>
+
+                <label class="label-campo" style="margin-top: 12px;">Veredicto Geral da Máquina</label>
+                <div class="pill-group" id="grupo-veredicto">
+                    <button type="button" class="choice-pill active-ok" data-val="aprovada" onclick="selecionarVeredicto('aprovada', this)">✅ Aprovada</button>
+                    <button type="button" class="choice-pill" data-val="atencao" onclick="selecionarVeredicto('atencao', this)">⚠️ Atenção</button>
+                    <button type="button" class="choice-pill" data-val="reprovada" onclick="selecionarVeredicto('reprovada', this)">🛑 Reprovada</button>
+                </div>
+
+                <label class="label-campo">Observações Técnicas (opcional)</label>
+                <textarea id="chk-obs" rows="3" placeholder="Descreva ruídos, entupimento parcial, necessidade de troca de bico ou calibração..."></textarea>
+            </div>
+
+            <button id="btn-enviar-checklist" class="btn-enviar" onclick="enviarChecklistMaquina()">✅ REGISTRAR CHECKLIST</button>
+        </div>
+    </div>
+
+    <div class="maancore-bg-watermark" aria-hidden="true">
+        <img src="/assets/maancore_logo.svg" alt="">
+    </div>
+    <div class="maancore-corner-sig" aria-hidden="true">
+        <img src="/assets/maancore_logo.svg" alt="">
+        <span>{{ marca_dagua_licenca }}</span>
+    </div>
+
+    <script>
+        let produtosGlobais = [];
+        let impressorasGlobais = [];
+        let sugestoesAtuais = [];
+        let _callbackConfirmacao = null;
+        let _acaoExtraModal = null;
+        let eventSourceSSE = null;
+
+        const estadoChecklist = {
+            nivel_filamento: 'suficiente',
+            estado_geral: 'aprovada',
+            temperatura_ok: true,
+            nivelamento_ok: true,
+            limpeza_mesa_cuba_ok: true,
+            extrusora_bico_ok: true,
+            correias_eixos_ok: true
+        };
+
+        window.onload = async function() {
+            await carregarSetores(false);
+            await carregarProdutos(false);
+            await carregarImpressoras(false);
+            const abaInicial = new URLSearchParams(window.location.search).get('aba');
+            if (abaInicial === 'checklist') {
+                trocarModo('checklist');
+            }
+            iniciarTempoRealSSE();
+        };
+
+        function atualizarPillSSE(conectado) {
+            const pill = document.getElementById('sse-pill');
+            if (!pill) return;
+            if (conectado) {
+                pill.textContent = '⚡ Tempo Real';
+                pill.classList.remove('reconectando');
+            } else {
+                pill.textContent = '🔄 Reconectando...';
+                pill.classList.add('reconectando');
+            }
+        }
+
+        function iniciarTempoRealSSE() {
+            if (typeof EventSource === 'undefined') {
+                atualizarPillSSE(false);
+                return;
+            }
+            if (eventSourceSSE) {
+                try { eventSourceSSE.close(); } catch (e) {}
+            }
+            eventSourceSSE = new EventSource('/api/eventos/stream');
+            eventSourceSSE.onopen = function() {
+                atualizarPillSSE(true);
+            };
+            eventSourceSSE.onerror = function() {
+                atualizarPillSSE(false);
+            };
+            eventSourceSSE.onmessage = function(event) {
+                atualizarPillSSE(true);
+                if (!event || !event.data) return;
+                try {
+                    const ev = JSON.parse(event.data);
+                    const tipo = ev && ev.tipo ? String(ev.tipo) : '';
+                    if (['estoque_atualizado', 'produto_atualizado', 'pedido_atualizado', 'pedido_criado'].includes(tipo)) {
+                        carregarProdutos(true);
+                    } else if (['checklist_atualizado', 'frota_atualizada'].includes(tipo)) {
+                        carregarImpressoras(true);
+                    } else if (tipo === 'setor_atualizado') {
+                        carregarSetores(true);
+                    }
+                } catch (err) {}
+            };
+        }
+
+        document.addEventListener('visibilitychange', function() {
+            if (document.visibilityState === 'visible') {
+                carregarProdutos(true);
+                carregarSetores(true);
+                carregarImpressoras(true);
+            }
+        });
+
+        function trocarModo(modo) {
+            const isReq = modo === 'requisicao';
+            document.getElementById('tab-btn-req').classList.toggle('active', isReq);
+            document.getElementById('tab-btn-chk').classList.toggle('active', !isReq);
+            document.getElementById('secao-requisicao').classList.toggle('active', isReq);
+            document.getElementById('secao-checklist').classList.toggle('active', !isReq);
+            if (!isReq) {
+                carregarImpressoras(true);
+            }
+        }
+
+        async function carregarSetores(preservarSelecao = false) {
+            const selectSetor = document.getElementById('setor');
+            const valorAnterior = preservarSelecao ? selectSetor.value : '';
+            try {
+                let response = await fetch('/api/v1/setores?ativo=true');
+                if (!response.ok) response = await fetch('/api/setores');
+                const setores = await response.json();
+                selectSetor.innerHTML = '<option value="" disabled selected>Selecione o seu Setor</option>';
+                setores.forEach(s => {
+                    const opt = document.createElement('option');
+                    opt.value = s.nome;
+                    opt.textContent = s.nome;
+                    selectSetor.appendChild(opt);
+                });
+                if (valorAnterior && setores.some(s => s.nome === valorAnterior)) {
+                    selectSetor.value = valorAnterior;
+                }
+            } catch(e) {
+                if (!preservarSelecao) {
+                    selectSetor.innerHTML = '<option value="" disabled selected>Erro ao carregar setores</option>';
+                }
+            }
+        }
+
+        async function carregarProdutos(preservarEstado = false) {
+            const qtdPorCodigo = {};
+            let filamentoAnterior = '';
+            if (preservarEstado) {
+                produtosGlobais.forEach(p => {
+                    if (p.quantidade > 0) qtdPorCodigo[String(p.codigo)] = p.quantidade;
+                });
+                const selFil = document.getElementById('chk-filamento');
+                if (selFil) filamentoAnterior = selFil.value;
+            }
+            try {
+                const response = await fetch('/api/produtos');
+                const novosProdutos = await response.json();
+                produtosGlobais = novosProdutos.map(p => ({
+                    ...p,
+                    quantidade: preservarEstado ? (qtdPorCodigo[String(p.codigo)] || 0) : 0
+                }));
+                const buscaEl = document.getElementById('busca');
+                if (preservarEstado && buscaEl && buscaEl.value.trim() !== '') {
+                    filtrar();
+                } else {
+                    renderizar(produtosGlobais);
+                }
+                popularSelectFilamentos(preservarEstado ? filamentoAnterior : null);
+            } catch(e) {
+                if (!preservarEstado) {
+                    document.getElementById('lista-produtos').innerHTML = '<p style="text-align:center; color:#DC2626;">Erro ao carregar lista de insumos.</p>';
+                }
+            }
+        }
+
+        function popularSelectFilamentos(valorPreservado = null) {
+            const sel = document.getElementById('chk-filamento');
+            if (!sel) return;
+            const manterValor = valorPreservado !== null ? valorPreservado : sel.value;
+            sel.innerHTML = '<option value="">— Nenhum / Não alterar —</option>';
+            const ordenados = [...produtosGlobais].sort((a, b) => {
+                const aPri = (a.categoria === 'Filamentos' || a.categoria === 'Resinas') ? 0 : 1;
+                const bPri = (b.categoria === 'Filamentos' || b.categoria === 'Resinas') ? 0 : 1;
+                return aPri - bPri || a.descricao.localeCompare(b.descricao);
+            });
+            ordenados.forEach(p => {
+                const opt = document.createElement('option');
+                opt.value = p.id;
+                opt.textContent = `[${p.codigo}] ${p.descricao}`;
+                sel.appendChild(opt);
+            });
+            if (manterValor && ordenados.some(p => String(p.id) === String(manterValor))) {
+                sel.value = manterValor;
+            }
+        }
+
+        async function carregarImpressoras(preservarSelecao = false) {
+            try {
+                const res = await fetch('/api/impressoras');
+                impressorasGlobais = await res.json();
+                popularSelectImpressoras(preservarSelecao);
+            } catch(e) {
+                if (!preservarSelecao) {
+                    document.getElementById('frota-cards').innerHTML = '<p style="color:#DC2626;">Erro ao carregar frota de impressoras.</p>';
+                }
+            }
+        }
+
+        function labelStatusImpressora(imp) {
+            if (imp.status_operacional === 'manutencao') return { txt: '🔴 Manutenção', cls: 'st-manutencao' };
+            if (imp.status_operacional === 'alerta') {
+                if (imp.nivel_filamento_status === 'acabando' || imp.nivel_filamento_status === 'sem_filamento') {
+                    return { txt: '🟡 Atenção / Filamento Acabando', cls: 'st-alerta' };
+                }
+                return { txt: '🟡 Atenção', cls: 'st-alerta' };
+            }
+            if (imp.status_operacional === 'imprimindo') return { txt: '🔵 Imprimindo', cls: 'st-imprimindo' };
+            if (imp.status_operacional === 'offline') return { txt: '⚫ Offline', cls: 'st-offline' };
+            return { txt: '🟢 Disponível', cls: 'st-disponivel' };
+        }
+
+        function escapeHtml(val) {
+            return String(val ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function fmtDataCurta(iso) {
+            if (!iso) return 'Sem inspeção ainda';
+            try { return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+            catch { return String(iso); }
+        }
+
+        function renderizarFrotaCards() {
+            const box = document.getElementById('frota-cards');
+            const selId = String(document.getElementById('chk-impressora')?.value || '');
+            if (!impressorasGlobais.length) {
+                box.innerHTML = '<p style="color:#64748B; text-align:center;">Nenhuma impressora cadastrada.</p>';
+                return;
+            }
+            box.innerHTML = impressorasGlobais.map(imp => {
+                const st = labelStatusImpressora(imp);
+                const isSel = String(imp.id) === selId ? 'selected' : '';
+                const filTxt = imp.filamento_descricao || 'Sem material vinculado';
+                const setorMeta = imp.setor_nome ? ` · ${escapeHtml(imp.setor_nome)}` : '';
+                return `
+                    <div class="imp-card ${isSel}" data-imp-id="${escapeHtml(imp.id)}">
+                        <div class="imp-card-top">
+                            <span class="imp-nome">🖨️ ${escapeHtml(imp.nome)}</span>
+                            <span class="status-pill ${escapeHtml(st.cls)}">${escapeHtml(st.txt)}</span>
+                        </div>
+                        <div class="imp-meta"><strong>${escapeHtml(imp.codigo)}</strong> · ${escapeHtml(imp.tecnologia)}${setorMeta}</div>
+                        <div class="imp-meta">🧵 ${escapeHtml(filTxt)} (${escapeHtml(imp.nivel_filamento_status || 'suficiente')})</div>
+                        <div class="imp-meta">🕒 Último checklist: ${escapeHtml(fmtDataCurta(imp.ultimo_checklist_em))}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function popularSelectImpressoras(preservarSelecao = false) {
+            const sel = document.getElementById('chk-impressora');
+            const valorAtual = sel.value;
+            sel.innerHTML = '<option value="" disabled selected>Selecione a Impressora 3D</option>';
+            impressorasGlobais.forEach(imp => {
+                const opt = document.createElement('option');
+                opt.value = imp.id;
+                opt.textContent = `[${imp.codigo}] ${imp.nome} (${imp.tecnologia})`;
+                sel.appendChild(opt);
+            });
+            if (valorAtual && impressorasGlobais.some(i => String(i.id) === String(valorAtual))) {
+                sel.value = valorAtual;
+            } else if (!preservarSelecao && impressorasGlobais.length > 0) {
+                sel.value = impressorasGlobais[0].id;
+                aoSelecionarImpressoraChecklist();
+            } else if (impressorasGlobais.length > 0 && !sel.value) {
+                sel.value = impressorasGlobais[0].id;
+            }
+            renderizarFrotaCards();
+        }
+
+        function selecionarImpressoraCard(impId) {
+            document.getElementById('chk-impressora').value = impId;
+            aoSelecionarImpressoraChecklist();
+        }
+
+        function aoSelecionarImpressoraChecklist() {
+            const impId = document.getElementById('chk-impressora').value;
+            const imp = impressorasGlobais.find(i => String(i.id) === String(impId));
+            if (imp && imp.filamento_atual_id) {
+                document.getElementById('chk-filamento').value = imp.filamento_atual_id;
+            }
+            renderizarFrotaCards();
+        }
+
+        function selecionarNivel(val, btn) {
+            estadoChecklist.nivel_filamento = val;
+            document.querySelectorAll('#grupo-nivel .choice-pill').forEach(b => b.classList.remove('active-ok', 'active-warn', 'active-err'));
+            btn.classList.add(val === 'suficiente' ? 'active-ok' : (val === 'acabando' ? 'active-warn' : 'active-err'));
+        }
+
+        function selecionarVeredicto(val, btn) {
+            estadoChecklist.estado_geral = val;
+            document.querySelectorAll('#grupo-veredicto .choice-pill').forEach(b => b.classList.remove('active-ok', 'active-warn', 'active-err'));
+            btn.classList.add(val === 'aprovada' ? 'active-ok' : (val === 'atencao' ? 'active-warn' : 'active-err'));
+        }
+
+        function alternarCheck(campo, el) {
+            estadoChecklist[campo] = !estadoChecklist[campo];
+            const ok = estadoChecklist[campo];
+            el.classList.toggle('falha', !ok);
+            el.children[1].textContent = ok ? '✅ SIM' : '❌ FALHA';
+        }
+
+        async function enviarChecklistMaquina() {
+            const somSucesso = document.getElementById('som-sucesso');
+            const somErro = document.getElementById('som-erro');
+            const impId = document.getElementById('chk-impressora').value;
+            const operador = document.getElementById('chk-operador').value.trim();
+
+            if (!impId) {
+                somErro.currentTime = 0; somErro.play().catch(()=>{});
+                mostrarModal('Atenção!', 'Selecione uma impressora 3D antes de registrar o checklist.');
+                return;
+            }
+            if (!operador) {
+                somErro.currentTime = 0; somErro.play().catch(()=>{});
+                mostrarModal('Atenção!', 'Informe o nome do operador responsável pela inspeção.');
+                return;
+            }
+
+            const btn = document.getElementById('btn-enviar-checklist');
+            btn.disabled = true;
+            btn.innerText = 'Registrando...';
+
+            const payload = {
+                impressora_id: parseInt(impId, 10),
+                operador: operador,
+                momento: document.getElementById('chk-momento').value,
+                filamento_produto_id: document.getElementById('chk-filamento').value || null,
+                nivel_filamento: estadoChecklist.nivel_filamento,
+                peso_estimado_carretel_g: document.getElementById('chk-peso-g').value || null,
+                temp_bico_atual: document.getElementById('chk-temp-bico-atual').value || null,
+                temp_bico_alvo: document.getElementById('chk-temp-bico-alvo').value || null,
+                temp_mesa_atual: document.getElementById('chk-temp-mesa-atual').value || null,
+                temp_mesa_alvo: document.getElementById('chk-temp-mesa-alvo').value || null,
+                temperatura_ok: estadoChecklist.temperatura_ok,
+                nivelamento_ok: estadoChecklist.nivelamento_ok,
+                limpeza_mesa_cuba_ok: estadoChecklist.limpeza_mesa_cuba_ok,
+                extrusora_bico_ok: estadoChecklist.extrusora_bico_ok,
+                correias_eixos_ok: estadoChecklist.correias_eixos_ok,
+                estado_geral: estadoChecklist.estado_geral,
+                observacoes: document.getElementById('chk-obs').value.trim()
+            };
+
+            try {
+                const res = await fetch('/api/checklist_maquina', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!res.ok) {
+                    const errData = await res.json().catch(() => ({}));
+                    somErro.currentTime = 0; somErro.play().catch(()=>{});
+                    mostrarModal('Erro ao Registrar Checklist', errData.message || `Erro interno do servidor (HTTP ${res.status}).`);
+                    return;
+                }
+                const result = await res.json();
+                somSucesso.currentTime = 0; somSucesso.play().catch(()=>{});
+
+                let msg = `Checklist #${result.checklist_id} salvo para ${result.impressora_nome}.\nStatus da Máquina: ${String(result.status_operacional || '').toUpperCase()} (${result.estado_geral}).`;
+                if (result.sugerir_requisicao_filamento) {
+                    msg += `\n\n⚠️ O nível de filamento/resina foi marcado como "${result.nivel_filamento}". Deseja requisitar um novo carretel/frasco agora?`;
+                    const impObj = impressorasGlobais.find(i => i.id === result.impressora_id);
+                    mostrarModal('Checklist Registrado! 🔧', msg, () => {
+                        requisitarCarretelRapido(result.filamento_codigo, result.impressora_nome, impObj?.setor_nome);
+                    });
+                } else {
+                    mostrarModal('Checklist Registrado! ✅', msg);
+                }
+
+                document.getElementById('chk-obs').value = '';
+                document.getElementById('chk-peso-g').value = '';
+                await carregarImpressoras();
+            } catch(e) {
+                somErro.currentTime = 0; somErro.play().catch(()=>{});
+                mostrarModal('Erro de Conexão', 'Não foi possível conectar ao servidor principal. Verifique a rede e tente novamente.');
+            } finally {
+                btn.disabled = false;
+                btn.innerText = '✅ REGISTRAR CHECKLIST';
+            }
+        }
+
+        function requisitarCarretelRapido(filamentoCodigo, nomeImpressora, setorNome) {
+            trocarModo('requisicao');
+            if (setorNome) {
+                const selSetor = document.getElementById('setor');
+                for (const opt of selSetor.options) {
+                    if (opt.value === setorNome) {
+                        selSetor.value = setorNome;
+                        aoMudarSetor();
+                        break;
+                    }
+                }
+            }
+            if (nomeImpressora) {
+                document.getElementById('equipamento').value = nomeImpressora;
+            }
+            if (filamentoCodigo) {
+                const prod = produtosGlobais.find(p => String(p.codigo) === String(filamentoCodigo));
+                if (prod) {
+                    prod.quantidade = (prod.quantidade || 0) + 1;
+                }
+                document.getElementById('busca').value = '';
+                renderizar(produtosGlobais);
+            }
+        }
+
+        async function aoMudarSetor() {
+            const setor = document.getElementById('setor').value;
+            const bloco = document.getElementById('bloco-ia-sugestao');
+            const texto = document.getElementById('ia-sugestao-texto');
+            if(!setor) { bloco.style.display = 'none'; return; }
+
+            bloco.style.display = 'block';
+            texto.innerText = "Consultando padrões de consumo de filamentos com Gemini...";
+
+            try {
+                const res = await fetch(`/api/ia/sugestoes?setor=${encodeURIComponent(setor)}`);
+                const dados = await res.json();
+                sugestoesAtuais = dados.sugestoes || [];
+                if(sugestoesAtuais.length > 0) {
+                    const nomes = sugestoesAtuais.slice(0, 3).map(s => `${escapeHtml(s.descricao)} (${escapeHtml(s.quantidade)})`).join(', ');
+                    texto.innerHTML = `<strong>${escapeHtml(dados.turno || 'Padrão')}:</strong> <em>${nomes}...</em>`;
+                } else {
+                    texto.innerText = `Nenhum padrão rotineiro identificado ainda para ${setor}.`;
+                }
+            } catch(e) {
+                texto.innerText = "Não foi possível carregar sugestões automáticas.";
+            }
+        }
+
+        function aplicarSugestaoIA() {
+            if(!sugestoesAtuais || sugestoesAtuais.length === 0) {
+                mostrarModal('Sem Sugestões', 'Nenhum insumo rotineiro disponível para este setor ainda.');
+                return;
+            }
+            let alterados = 0;
+            sugestoesAtuais.forEach(sug => {
+                let prod = produtosGlobais.find(p => String(p.codigo) === String(sug.codigo));
+                if(prod) { prod.quantidade = sug.quantidade; alterados++; }
+            });
+            renderizar(produtosGlobais);
+            mostrarModal('Padrão Aplicado!', `${alterados} insumo(s) rotineiro(s) preenchido(s) automaticamente pela IA.`);
+        }
+
+        function formatarEstoque(p) {
+            const atual = p.estoque_atual !== undefined ? parseFloat(p.estoque_atual) : null;
+            const minimo = parseFloat(p.estoque_minimo || 0);
+            const critico = parseFloat(p.estoque_critico || 0);
+            if(atual === null) return '';
+            const un = p.unidade_medida || 'UN';
+            const displayVal = un === 'G' ? `${atual.toLocaleString('pt-BR')} g` : `${atual} ${escapeHtml(un)}`;
+
+            let cls = 'estoque-ok', prefixo = '✅';
+            if(critico > 0 && atual <= critico) { cls = 'estoque-critico'; prefixo = '🚨'; }
+            else if(minimo > 0 && atual <= minimo) { cls = 'estoque-baixo'; prefixo = '⚠️'; }
+            return `<span class="produto-estoque ${cls}">${prefixo} Saldo: ${displayVal}</span>`;
+        }
+
+        function badgesMaterial(p) {
+            let badges = '';
+            if(p.material_tipo) {
+                const corTxt = p.cor ? ` · ${escapeHtml(p.cor)}` : '';
+                badges += `<span class="badge-material">🧵 ${escapeHtml(p.material_tipo)}${corTxt}</span>`;
+            }
+            if(p.sensivel_umidade) badges += `<span class="badge-drybox">💧 Dry Box</span>`;
+            return badges;
+        }
+
+        function getItemClass(p) {
+            const atual = parseFloat(p.estoque_atual || 0);
+            const critico = parseFloat(p.estoque_critico || 0);
+            const minimo = parseFloat(p.estoque_minimo || 0);
+            if(critico > 0 && atual <= critico) return 'alerta-critico';
+            if(minimo > 0 && atual <= minimo) return 'alerta-minimo';
+            return '';
+        }
+
+        function renderizar(lista) {
+            let html = '';
+            lista.forEach(p => {
+                const estoqueInfo = formatarEstoque(p);
+                const badges = badgesMaterial(p);
+                const itemClass = getItemClass(p);
+                const codEsc = escapeHtml(p.codigo);
+                const catTxt = p.categoria ? ` • ${escapeHtml(p.categoria)}` : '';
+                html += `
+                    <div class="produto-item ${itemClass}">
+                        <div class="produto-info">
+                            ${escapeHtml(p.descricao)}
+                            <span class="produto-codigo">Cód: ${codEsc}${catTxt}</span>
+                            <div>${estoqueInfo}${badges}</div>
+                        </div>
+                        <div class="controles">
+                            <button type="button" class="qtd-btn menos" data-codigo="${codEsc}" data-delta="-1">-</button>
+                            <span class="qtd-valor" data-qtd-codigo="${codEsc}">${escapeHtml(p.quantidade)}</span>
+                            <button type="button" class="qtd-btn mais" data-codigo="${codEsc}" data-delta="1">+</button>
+                        </div>
+                    </div>
+                `;
+            });
+            document.getElementById('lista-produtos').innerHTML = html;
+        }
+
+        function filtrar() {
+            const termo = document.getElementById('busca').value.toLowerCase();
+            const filtrados = produtosGlobais.filter(p =>
+                String(p.descricao || '').toLowerCase().includes(termo) ||
+                String(p.codigo || '').toLowerCase().includes(termo) ||
+                String(p.material_tipo || '').toLowerCase().includes(termo) ||
+                String(p.cor || '').toLowerCase().includes(termo)
+            );
+            renderizar(filtrados);
+        }
+
+        function alterarQtd(codigo, valor) {
+            let prod = produtosGlobais.find(p => String(p.codigo) === String(codigo));
+            if(!prod) return;
+            prod.quantidade += valor;
+            if(prod.quantidade < 0) prod.quantidade = 0;
+            document.querySelectorAll('#lista-produtos .qtd-valor').forEach(span => {
+                if (span.dataset.qtdCodigo === String(codigo)) {
+                    span.textContent = prod.quantidade;
+                }
+            });
+        }
+
+        // Delegação segura de eventos (evita interpolação de código/ID em atributos onclick)
+        document.getElementById('lista-produtos').addEventListener('click', function(e) {
+            const btn = e.target.closest('button.qtd-btn');
+            if (!btn) return;
+            const codigo = btn.dataset.codigo;
+            const delta = parseInt(btn.dataset.delta, 10);
+            if (codigo !== undefined && !isNaN(delta)) {
+                alterarQtd(codigo, delta);
+            }
+        });
+
+        document.getElementById('frota-cards').addEventListener('click', function(e) {
+            const card = e.target.closest('.imp-card[data-imp-id]');
+            if (!card) return;
+            const impId = card.dataset.impId;
+            if (impId) {
+                selecionarImpressoraCard(impId);
+            }
+        });
+
+        function mostrarModal(titulo, mensagem, acaoExtraCallback = null) {
+            document.getElementById('modal-titulo').innerText = titulo;
+            document.getElementById('modal-mensagem').innerText = mensagem;
+            _acaoExtraModal = acaoExtraCallback;
+            document.getElementById('btn-modal-acao-extra').style.display = acaoExtraCallback ? 'inline-block' : 'none';
+            document.getElementById('modal-customizado').style.display = 'flex';
+        }
+        function fecharModal() {
+            document.getElementById('modal-customizado').style.display = 'none';
+            _acaoExtraModal = null;
+        }
+        function executarAcaoExtraModal() {
+            const cb = _acaoExtraModal;
+            fecharModal();
+            if (cb) cb();
+        }
+
+        function mostrarModalConfirmacao(titulo, mensagem, callbackOk) {
+            document.getElementById('confirm-titulo').innerText = titulo;
+            document.getElementById('confirm-mensagem').innerText = mensagem;
+            _callbackConfirmacao = callbackOk;
+            document.getElementById('modal-confirmacao').style.display = 'flex';
+        }
+        document.getElementById('confirm-ok').addEventListener('click', function() {
+            document.getElementById('modal-confirmacao').style.display = 'none';
+            if(_callbackConfirmacao) _callbackConfirmacao();
+            _callbackConfirmacao = null;
+        });
+        document.getElementById('confirm-cancelar').addEventListener('click', function() {
+            document.getElementById('modal-confirmacao').style.display = 'none';
+            _callbackConfirmacao = null;
+        });
+
+        async function enviarRequisicao(ignorarValidacaoIA = false) {
+            const somSucesso = document.getElementById('som-sucesso');
+            const somErro = document.getElementById('som-erro');
+            const setor = document.getElementById('setor').value;
+            const equipamento = document.getElementById('equipamento').value.trim();
+
+            if(!setor) {
+                somErro.currentTime = 0; somErro.play().catch(()=>{});
+                mostrarModal('Atenção!', 'Por favor, selecione o seu setor antes de enviar.');
+                return;
+            }
+
+            const itens = produtosGlobais.filter(p => p.quantidade > 0);
+            if(itens.length === 0) {
+                somErro.currentTime = 0; somErro.play().catch(()=>{});
+                mostrarModal('Carrinho Vazio', 'Adicione pelo menos um insumo à sua requisição.');
+                return;
+            }
+
+            // Verificação de anomalias com IA antes do envio
+            if(!ignorarValidacaoIA) {
+                try {
+                    const checkRes = await fetch('/api/ia/verificar_pedido', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ setor: setor, itens: itens })
+                    });
+                    const checkData = await checkRes.json();
+                    if(checkData && checkData.alerta && checkData.mensagem) {
+                        mostrarModalConfirmacao(
+                            '🤖 Dica da IA Gemini',
+                            checkData.mensagem + '\n\nDeseja enviar mesmo assim ou revisar os itens?',
+                            () => enviarRequisicao(true)
+                        );
+                        return;
+                    }
+                } catch(e) { /* Fallback transparente */ }
+            }
+
+            // Destrava o áudio de sucesso
+            somSucesso.volume = 1.0;
+            somSucesso.play().then(() => { somSucesso.pause(); somSucesso.currentTime = 0; }).catch(()=>{});
+
+            const btn = document.querySelector('#secao-requisicao .btn-enviar');
+            btn.innerText = "Enviando...";
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('/api/enviar_requisicao', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ setor: setor, equipamento: equipamento || null, itens: itens })
+                });
+
+                if(!response.ok) {
+                    const errData = await response.json().catch(() => ({}));
+                    somErro.currentTime = 0; somErro.play().catch(()=>{});
+                    mostrarModal('Erro ao Registrar Pedido', errData.message || `Erro interno do servidor (HTTP ${response.status}).`);
+                    return;
+                }
+
+                const result = await response.json();
+
+                somSucesso.currentTime = 0; somSucesso.play().catch(()=>{});
+                mostrarModal('Pedido Enviado! 🎉', `Pedido #${result.pedido_id || ''} registrado com sucesso na Central de Separação.${equipamento ? '\nEquipamento: ' + equipamento : ''}`);
+
+                produtosGlobais.forEach(p => p.quantidade = 0);
+                document.getElementById('busca').value = '';
+                document.getElementById('equipamento').value = '';
+                renderizar(produtosGlobais);
+            } catch(e) {
+                somErro.currentTime = 0; somErro.play().catch(()=>{});
+                mostrarModal('Erro de Conexão', 'Não foi possível conectar ao servidor principal. Verifique a rede e tente novamente.');
+            } finally {
+                btn.innerText = "📦 ENVIAR PEDIDO";
+                btn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>
