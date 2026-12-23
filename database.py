@@ -114,16 +114,24 @@ class Admin(Base):
     tentativas: Mapped[int] = mapped_column(Integer, default=0)
     bloqueado: Mapped[bool] = mapped_column(Boolean, default=False)
     conta_master: Mapped[bool] = mapped_column(Boolean, default=False)
+    papel: Mapped[str] = mapped_column(String(32), default="operador", nullable=False)  # master | cadastro | operador
     trocar_senha: Mapped[bool] = mapped_column(Boolean, default=False)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=func.now())
 
     @property
+    def papel_efetivo(self) -> str:
+        from core.security import normalizar_papel
+        return normalizar_papel(self.papel, conta_master=bool(self.conta_master))
+
+    @property
     def is_master(self) -> bool:
-        return bool(self.conta_master)
+        return bool(self.conta_master) or (str(self.papel or "").strip().lower() == "master")
 
     @is_master.setter
     def is_master(self, valor: bool) -> None:
         self.conta_master = bool(valor)
+        if valor:
+            self.papel = "master"
 
     @property
     def ativo(self) -> bool:
@@ -520,6 +528,7 @@ def _criar_usuario_master_inicial_locked(usuario: str, senha: str, origem: str =
             tentativas=0,
             bloqueado=False,
             conta_master=True,
+            papel="master",
             trocar_senha=False,
             criado_em=datetime.now(),
         )
@@ -619,8 +628,111 @@ def autenticar_admin(
     return resultado
 
 
+def criar_admin(
+    usuario: str,
+    senha: str,
+    papel: str = "operador",
+    usuario_executor: str = "sistema",
+    origem: str = "DESKTOP",
+) -> Admin:
+    """
+    Cria um novo usuário administrativo com papel RBAC explícito ('master', 'cadastro' ou 'operador').
+    Apenas um usuário Master (ou 'sistema' interno) pode criar contas.
+    """
+    from core.security import PAPEIS_VALIDOS
+
+    usuario_norm = (usuario or "").strip().lower()
+    if len(usuario_norm) < 4 or any(ch.isspace() for ch in usuario_norm):
+        raise ValueError("O nome de usuário deve ter ao menos 4 caracteres e não conter espaços.")
+
+    papel_norm = (papel or "operador").strip().lower()
+    if papel_norm not in PAPEIS_VALIDOS:
+        raise ValueError(f"Papel inválido: '{papel}'. Use um de: {', '.join(PAPEIS_VALIDOS)}.")
+
+    valida, msg_senha = validar_forca_senha(senha)
+    if not valida:
+        raise ValueError(msg_senha)
+
+    exec_norm = (usuario_executor or "").strip().lower()
+    with get_db() as db:
+        if exec_norm and exec_norm != "sistema":
+            exec_adm = db.execute(
+                select(Admin).where(func.lower(Admin.usuario) == exec_norm)
+            ).scalar_one_or_none()
+            if exec_adm is None or not exec_adm.is_master or exec_adm.bloqueado:
+                raise PermissionError("Apenas um Usuário Master ativo pode criar novas contas.")
+
+        if db.execute(select(Admin).where(func.lower(Admin.usuario) == usuario_norm)).scalar_one_or_none():
+            raise ValueError(f"O usuário '{usuario_norm}' já existe.")
+
+        novo = Admin(
+            usuario=usuario_norm,
+            senha_hash=hash_senha(senha),
+            tentativas=0,
+            bloqueado=False,
+            conta_master=(papel_norm == "master"),
+            papel=papel_norm,
+            trocar_senha=False,
+            criado_em=datetime.now(),
+        )
+        db.add(novo)
+        db.flush()
+        db.refresh(novo)
+
+    registrar_auditoria(usuario_executor, f"Criou conta '{usuario_norm}' com papel '{papel_norm}'", origem=origem)
+    return novo
+
+
+def alterar_papel_admin(
+    target_usuario: str,
+    novo_papel: str,
+    usuario_executor: str,
+    origem: str = "DESKTOP",
+) -> Admin:
+    """
+    Altera o papel RBAC de um usuário ('master', 'cadastro' ou 'operador').
+    Exige executor Master ativo e impede deixar o sistema com 0 Masters ativos.
+    """
+    from core.security import PAPEIS_VALIDOS
+
+    alvo_norm = (target_usuario or "").strip().lower()
+    exec_norm = (usuario_executor or "").strip().lower()
+    papel_norm = (novo_papel or "").strip().lower()
+    if papel_norm not in PAPEIS_VALIDOS:
+        raise ValueError(f"Papel inválido: '{novo_papel}'. Use um de: {', '.join(PAPEIS_VALIDOS)}.")
+
+    with get_db() as db:
+        exec_adm = db.execute(
+            select(Admin).where(func.lower(Admin.usuario) == exec_norm)
+        ).scalar_one_or_none()
+        if exec_adm is None or not exec_adm.is_master or exec_adm.bloqueado:
+            raise PermissionError("Apenas um Usuário Master ativo pode alterar papéis de usuários.")
+
+        adm = db.execute(
+            select(Admin).where(func.lower(Admin.usuario) == alvo_norm)
+        ).scalar_one_or_none()
+        if not adm:
+            raise ValueError(f"Usuário '{target_usuario}' não encontrado.")
+
+        if adm.is_master and papel_norm != "master":
+            masters_ativos = db.execute(
+                select(func.count(Admin.id)).where(Admin.conta_master == True, Admin.bloqueado == False)
+            ).scalar_one()
+            if int(masters_ativos or 0) <= 1:
+                raise PermissionError("Não é permitido rebaixar o único Usuário Master ativo do sistema.")
+
+        adm.papel = papel_norm
+        adm.conta_master = (papel_norm == "master")
+        db.flush()
+        db.refresh(adm)
+        nome_alvo = adm.usuario
+
+    registrar_auditoria(usuario_executor, f"Alterou papel de '{nome_alvo}' para '{papel_norm}'", origem=origem)
+    return adm
+
+
 def excluir_admin(target_usuario: str, usuario_executor: str, origem: str = "DESKTOP") -> bool:
-    """Exclui um administrador comum. Proíbe estritamente a exclusão do Usuário Master ou de si mesmo."""
+    """Exclui um administrador. Proíbe excluir o último Master ativo, não-Master excluindo Master ou autoexclusão."""
     alvo_norm = (target_usuario or "").strip().lower()
     exec_norm = (usuario_executor or "").strip().lower()
 
@@ -630,10 +742,17 @@ def excluir_admin(target_usuario: str, usuario_executor: str, origem: str = "DES
         ).scalar_one_or_none()
         if not adm:
             return False
-        if adm.conta_master:
-            raise PermissionError("O usuário Master principal não pode ser excluído ou desativado.")
         if adm.usuario.lower() == exec_norm:
             raise PermissionError("Não é permitido excluir o próprio usuário logado.")
+        if adm.conta_master:
+            exec_adm = db.execute(
+                select(Admin).where(func.lower(Admin.usuario) == exec_norm)
+            ).scalar_one_or_none()
+            masters_ativos = db.execute(
+                select(func.count(Admin.id)).where(Admin.conta_master == True, Admin.bloqueado == False)
+            ).scalar_one()
+            if exec_adm is None or not exec_adm.is_master or int(masters_ativos or 0) <= 1:
+                raise PermissionError("O usuário Master principal não pode ser excluído ou desativado.")
         nome_removido = adm.usuario
         db.delete(adm)
 
@@ -647,8 +766,9 @@ def alterar_status_admin(
     usuario_executor: str,
     origem: str = "DESKTOP",
 ) -> Admin:
-    """Ativa/desbloqueia ou desativa/bloqueia um administrador comum. Proíbe desativar o Usuário Master."""
+    """Ativa/desbloqueia ou desativa/bloqueia um administrador. Proíbe desativar o último Master ativo."""
     alvo_norm = (target_usuario or "").strip().lower()
+    exec_norm = (usuario_executor or "").strip().lower()
 
     with get_db() as db:
         adm = db.execute(
@@ -656,8 +776,15 @@ def alterar_status_admin(
         ).scalar_one_or_none()
         if not adm:
             raise ValueError(f"Administrador '{target_usuario}' não encontrado.")
-        if adm.conta_master:
-            raise PermissionError("O usuário Master principal não pode ser excluído ou desativado.")
+        if adm.conta_master and not bool(ativo):
+            exec_adm = db.execute(
+                select(Admin).where(func.lower(Admin.usuario) == exec_norm)
+            ).scalar_one_or_none()
+            masters_ativos = db.execute(
+                select(func.count(Admin.id)).where(Admin.conta_master == True, Admin.bloqueado == False)
+            ).scalar_one()
+            if exec_adm is None or not exec_adm.is_master or int(masters_ativos or 0) <= 1:
+                raise PermissionError("O usuário Master principal não pode ser excluído ou desativado.")
 
         adm.bloqueado = not bool(ativo)
         if ativo:

@@ -247,6 +247,8 @@ def renderizar_conteudo_env(
     pasta_rede: str = "./Requisicoes_Exportadas",
     internal_event_token: str = "",
     incluir_flask_secret: bool = True,
+    https_enabled: bool = False,
+    server_hostname: str = "",
 ) -> str:
     """Renderiza conteúdo limpo e padronizado de arquivo .env."""
     linhas = [
@@ -262,6 +264,8 @@ def renderizar_conteudo_env(
         "FLASK_HOST=0.0.0.0",
         f"FLASK_PORT={int(flask_port)}",
         "FLASK_DEBUG=false",
+        f"HTTPS_ENABLED={'true' if https_enabled else 'false'}",
+        f"SERVER_HOSTNAME={(server_hostname or '').strip()}",
         f"WAITRESS_THREADS={max(4, int(waitress_threads))}",
         "",
         f"SERVER_URL={normalizar_server_url(server_url, porta_padrao=int(flask_port))}",
@@ -1645,7 +1649,7 @@ def iniciar_wizard_gui(base_dir: Optional[str] = None) -> None:
             ctk.CTkEntry(
                 card_opt,
                 textvariable=self.var_gemini_key,
-                placeholder_text="<GEMINI_API_KEY> (deixe em branco se não utilizar agora)",
+                placeholder_text="AIza... (deixe em branco se não utilizar agora)",
                 height=36,
                 fg_color="#FFFFFF",
                 border_color=COR_BORDA,

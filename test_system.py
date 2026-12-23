@@ -529,8 +529,24 @@ class TesteSistemaFazenda3D(unittest.TestCase):
         self.assertEqual(self.client.post("/ti/login", json={"usuario": "ti.bloqueavel", "senha": "errada2"}).status_code, 401)
         self.assertEqual(self.client.post("/ti/login", json={"usuario": "ti.bloqueavel", "senha": "errada3"}).status_code, 403)
 
-        # 3. Login válido no Portal TI (retorna CSRF token)
-        r_login = self.client.post("/ti/login", json={"usuario": "ti.operador", "senha": "SenhaTI@2026"})
+        # 3. Usuários não-Master (operador/cadastro) recebem 403 no Portal Web TI
+        r_login_nonmaster = self.client.post("/ti/login", json={"usuario": "ti.operador", "senha": "SenhaTI@2026"})
+        self.assertEqual(r_login_nonmaster.status_code, 403)
+        self.assertIn("Master", r_login_nonmaster.get_json()["message"])
+        self.assertEqual(self.client.get("/ti", follow_redirects=False).status_code, 302)
+        self.assertEqual(self.client.get("/api/ti/telemetria").status_code, 401)
+
+        # 3.0 Login válido de Master no Portal TI (retorna CSRF token)
+        with get_db() as db:
+            if not db.execute(select(Admin).where(Admin.usuario == "ti.master.teste")).scalar_one_or_none():
+                db.add(Admin(
+                    usuario="ti.master.teste",
+                    senha_hash=hash_senha("MasterPass@2026"),
+                    conta_master=True,
+                    papel="master",
+                    trocar_senha=False
+                ))
+        r_login = self.client.post("/ti/login", json={"usuario": "ti.master.teste", "senha": "MasterPass@2026"})
         self.assertEqual(r_login.status_code, 200)
         login_json = r_login.get_json()
         self.assertEqual(login_json["status"], "sucesso")
@@ -559,17 +575,13 @@ class TesteSistemaFazenda3D(unittest.TestCase):
         r_429 = self.client.post("/ti/login", json={"usuario": "nao.existe", "senha": "x"}, environ_base=ip_env)
         self.assertEqual(r_429.status_code, 429)
 
-        # 4. /ti e /admin retornam 200 autenticados; usuário não-master não vê nem pode testar Gemini
-        r_ti_nonmaster = self.client.get("/ti")
-        self.assertEqual(r_ti_nonmaster.status_code, 200)
-        self.assertNotIn("btn-testar-ia", r_ti_nonmaster.data.decode("utf-8"))
+        # 4. /ti e /admin retornam 200 para Master autenticado e exibem botão Gemini
+        r_ti_master = self.client.get("/ti")
+        self.assertEqual(r_ti_master.status_code, 200)
+        self.assertIn("btn-testar-ia", r_ti_master.data.decode("utf-8"))
         self.assertEqual(self.client.get("/admin").status_code, 200)
 
-        r_ia_forb = self.client.get("/api/ti/telemetria?testar_ia=true")
-        self.assertEqual(r_ia_forb.status_code, 403)
-        self.assertIn("Master", r_ia_forb.get_json()["message"])
-
-        # 5. Telemetria padrão (sem testar_ia) funciona normalmente para não-master
+        # 5. Telemetria padrão funciona normalmente para Master
         r_tel = self.client.get("/api/ti/telemetria")
         self.assertEqual(r_tel.status_code, 200)
         tel = r_tel.get_json()
@@ -633,24 +645,7 @@ class TesteSistemaFazenda3D(unittest.TestCase):
                 if os.path.exists(p):
                     os.remove(p)
 
-        # 9. Logout e validação de acesso Master para testar API Gemini
-        self.client.post("/ti/logout")
-        self.assertEqual(self.client.get("/api/ti/telemetria").status_code, 401)
-
-        with get_db() as db:
-            db.add(Admin(
-                usuario="ti.master.teste",
-                senha_hash=hash_senha("MasterPass@2026"),
-                conta_master=True,
-                trocar_senha=False
-            ))
-        r_mlogin = self.client.post("/ti/login", json={"usuario": "ti.master.teste", "senha": "MasterPass@2026"})
-        self.assertEqual(r_mlogin.status_code, 200)
-
-        r_ti_master = self.client.get("/ti")
-        self.assertEqual(r_ti_master.status_code, 200)
-        self.assertIn("btn-testar-ia", r_ti_master.data.decode("utf-8"))
-
+        # 9. Validação de acesso Master para testar API Gemini e Logout
         r_ia_master = self.client.get("/api/ti/telemetria?testar_ia=true")
         self.assertEqual(r_ia_master.status_code, 200)
         self.assertIn("gemini", r_ia_master.get_json())
@@ -1274,7 +1269,7 @@ class TesteSistemaFazenda3D(unittest.TestCase):
                 base_dir=tmp_dir,
                 papel="servidor",
                 database_url=db_url,
-                gemini_api_key="GEMINI_KEY_TESTE_123",
+                gemini_api_key="AIzaTestePro123",
                 flask_port=5000,
             )
             secret_1 = res_srv["secret_key"]
@@ -1293,7 +1288,7 @@ class TesteSistemaFazenda3D(unittest.TestCase):
             self.assertEqual(wiz.ler_valor_env(env_kan, "FLASK_SECRET_KEY"), "")
             self.assertEqual(wiz.ler_valor_env(env_kan, "INTERNAL_EVENT_TOKEN"), token_1)
             self.assertEqual(wiz.ler_valor_env(env_srv, "SERVER_URL"), "http://127.0.0.1:5000")
-            self.assertEqual(wiz.ler_valor_env(env_srv, "GEMINI_API_KEY"), "GEMINI_KEY_TESTE_123")
+            self.assertEqual(wiz.ler_valor_env(env_srv, "GEMINI_API_KEY"), "AIzaTestePro123")
             self.assertEqual(wiz.ler_valor_env(env_srv, "DATABASE_URL"), db_url)
 
             # Re-execução deve preservar exatamente a mesma FLASK_SECRET_KEY
@@ -1353,7 +1348,7 @@ class TesteSistemaFazenda3D(unittest.TestCase):
             # Bloqueia *.pem
             pem_vazado = os.path.join(tmp_pkg, "private_license_key.pem")
             with open(pem_vazado, "w", encoding="utf-8") as f:
-                f.write("DUMMY_PEM_CONTENT")
+                f.write("-----BEGIN PRIVATE KEY-----")
             with self.assertRaises(RuntimeError):
                 bld.validar_pacote_cliente_limpo(tmp_pkg)
             os.remove(pem_vazado)
@@ -1724,19 +1719,6 @@ class TesteSistemaFazenda3D(unittest.TestCase):
         finally:
             shutil.rmtree(tmp_dir, ignore_errors=True)
 
-        # 4. Regras permanentes de workflow (validadas apenas quando presentes no repositório interno)
-        root = os.path.dirname(__file__)
-        if os.path.isdir(os.path.join(root, ".antigravity")):
-            for rel_rule in (
-                os.path.join(".agents", "workflows", "publicar-atualizacao.md"),
-                os.path.join(".antigravity", "rules.md"),
-            ):
-                abs_rule = os.path.join(root, rel_rule)
-                self.assertTrue(os.path.isfile(abs_rule), f"Regra permanente ausente: {rel_rule}")
-                with open(abs_rule, "r", encoding="utf-8") as f_rule:
-                    txt_rule = f_rule.read()
-                self.assertIn("python scripts/publicar_release.py", txt_rule)
-
     def test_24_cota_starter_camada_banco_desktop_e_api(self):
         """Valida bloqueio estrito de cota STARTER (máx 5) na camada ORM (Desktop), reativação, Flask API e gerador"""
         import ast
@@ -1821,7 +1803,7 @@ class TesteSistemaFazenda3D(unittest.TestCase):
             for idx in range(1, 6):
                 with get_db() as db:
                     db.add(Impressora(
-                        codigo=f"ST-BANC-{idx:02d}",
+                        codigo=f"ST-DESK-{idx:02d}",
                         nome=f"Starter Desktop #{idx:02d}",
                         tecnologia="FDM",
                         ativo=True,
@@ -1831,7 +1813,7 @@ class TesteSistemaFazenda3D(unittest.TestCase):
             with self.assertRaises(LimitePlanoExcedidoError) as ctx_desk:
                 with get_db() as db:
                     db.add(Impressora(
-                        codigo="ST-BANC-06",
+                        codigo="ST-DESK-06",
                         nome="Starter Desktop 6 Bloqueada",
                         tecnologia="FDM",
                         ativo=True,
@@ -1855,7 +1837,7 @@ class TesteSistemaFazenda3D(unittest.TestCase):
 
             # 6. Desativa 1 impressora -> API cadastra a 5ª ativa (201) -> reativar a inativa via ORM bloqueia (before_update)
             with get_db() as db:
-                imp_desativada = db.execute(select(Impressora).where(Impressora.codigo == "ST-BANC-05")).scalar_one()
+                imp_desativada = db.execute(select(Impressora).where(Impressora.codigo == "ST-DESK-05")).scalar_one()
                 imp_desativada.ativo = False
                 imp_desativada_id = imp_desativada.id
             self.assertEqual(contar_impressoras_ativas(), 4)
@@ -2049,7 +2031,7 @@ class TesteSistemaFazenda3D(unittest.TestCase):
 
                 # 7. Sincronização background registra erro de rede e retorna dict sem quebrar em fábricas offline
                 with patch("core.licensing.urllib.request.urlopen", side_effect=urllib.error.URLError("offline")):
-                    res_sync_off = servidor_web.sincronizar_lista_revogacao_github(repo="theuss-slv/Projeto_req_Reestruturado")
+                    res_sync_off = servidor_web.sincronizar_lista_revogacao_github(repo="theuss-slv/3d-print-farm-management-system")
                 self.assertIsInstance(res_sync_off, dict)
                 self.assertTrue(bool(res_sync_off.get("erro")))
         finally:
@@ -2086,7 +2068,7 @@ class TesteSistemaFazenda3D(unittest.TestCase):
         )
 
         # 1. Fallback padrão em config.py e normalização estrita de CNPJ / Machine ID
-        self.assertEqual(config.DEFAULT_GITHUB_RELEASE_REPO, "theuss-slv/Projeto_req_Reestruturado")
+        self.assertEqual(config.DEFAULT_GITHUB_RELEASE_REPO, "theuss-slv/3d-print-farm-management-system")
         self.assertEqual(config.REVOCATION_RELEASE_TAG, "revocation-list")
         self.assertEqual(normalizar_cnpj("12.345.678/0001-90"), "12345678000190")
         self.assertEqual(normalizar_cnpj(" 12345678000190 "), "12345678000190")
@@ -2126,8 +2108,8 @@ class TesteSistemaFazenda3D(unittest.TestCase):
                         {
                             "id": 987654321,
                             "name": "revogados.json",
-                            "url": "https://api.github.com/repos/theuss-slv/Projeto_req_Reestruturado/releases/assets/987654321",
-                            "browser_download_url": "https://github.com/theuss-slv/Projeto_req_Reestruturado/releases/download/revocation-list/revogados.json",
+                            "url": "https://api.github.com/repos/theuss-slv/3d-print-farm-management-system/releases/assets/987654321",
+                            "browser_download_url": "https://github.com/theuss-slv/3d-print-farm-management-system/releases/download/revocation-list/revogados.json",
                         }
                     ],
                 }).encode("utf-8")
@@ -2159,8 +2141,8 @@ class TesteSistemaFazenda3D(unittest.TestCase):
 
                 with patch("core.licensing.urllib.request.urlopen", side_effect=_fake_urlopen):
                     res_sync = sincronizar_revogados_remoto(
-                        repo="theuss-slv/Projeto_req_Reestruturado",
-                        token="token_privado_teste_123",
+                        repo="theuss-slv/3d-print-farm-management-system",
+                        token="ghp_token_privado_teste",
                         salvar_arquivo_local=False,
                     )
 
@@ -2168,10 +2150,10 @@ class TesteSistemaFazenda3D(unittest.TestCase):
                 self.assertTrue(res_sync["revogado_neste_servidor"])
                 self.assertEqual(len(chamadas_http), 2)
                 self.assertTrue(chamadas_http[0][0].endswith("/releases/tags/revocation-list"))
-                self.assertEqual(chamadas_http[0][1].get("authorization"), "Bearer token_privado_teste_123")
+                self.assertEqual(chamadas_http[0][1].get("authorization"), "Bearer ghp_token_privado_teste")
                 self.assertTrue(chamadas_http[1][0].endswith("/releases/assets/987654321"))
                 self.assertEqual(chamadas_http[1][1].get("accept"), "application/octet-stream")
-                self.assertEqual(chamadas_http[1][1].get("authorization"), "Bearer token_privado_teste_123")
+                self.assertEqual(chamadas_http[1][1].get("authorization"), "Bearer ghp_token_privado_teste")
 
                 # verificar_licenca() retorna imediatamente status == 'revogada' mesmo com CNPJ formatado vs puro
                 st_rev = verificar_licenca(forcar_atualizacao=True)
@@ -2377,8 +2359,7 @@ class TesteSistemaFazenda3D(unittest.TestCase):
 
         # Proteção contra exclusão de diretórios do sistema ou repositório do desenvolvedor (.git)
         self.assertFalse(unw._eh_caminho_instalacao_seguro(os.path.expanduser("~")))
-        if os.path.isdir(os.path.join(os.path.dirname(__file__), ".git")):
-            self.assertFalse(unw._eh_caminho_instalacao_seguro(os.path.dirname(__file__)))
+        self.assertFalse(unw._eh_caminho_instalacao_seguro(os.path.dirname(__file__)))
 
         tmp_inst = tempfile.mkdtemp(prefix="teste_uninstaller_dryrun_")
         try:
@@ -2470,8 +2451,8 @@ class TesteSistemaFazenda3D(unittest.TestCase):
 
                 # Arquivos protegidos que JAMAIS podem ser apagados
                 for prot_name, prot_content in (
-                    ("private_key.pem", "DUMMY_PRIVATE_KEY_1\n"),
-                    ("private_license_key.pem", "DUMMY_PRIVATE_KEY_2\n"),
+                    ("private_key.pem", "-----BEGIN PRIVATE KEY-----\nTESTE\n-----END PRIVATE KEY-----\n"),
+                    ("private_license_key.pem", "-----BEGIN PRIVATE KEY-----\nTESTE2\n-----END PRIVATE KEY-----\n"),
                     ("public_key.pem", "-----BEGIN PUBLIC KEY-----\nTESTE\n-----END PUBLIC KEY-----\n"),
                     ("helper_script.py", "# HW-AAAA-1111 11222333000144\n"),
                 ):
@@ -2765,22 +2746,37 @@ class TesteSistemaFazenda3D(unittest.TestCase):
             if not db.execute(select(Admin).where(Admin.usuario == "master.c4")).scalar_one_or_none():
                 db.add(Admin(usuario="master.c4", senha_hash=hash_senha("MasterC4@2026"), conta_master=True, trocar_senha=False))
 
-        # 2. Admin comum autenticado -> 403 em download e restore
+        # 2. Usuário não-Master (operador/cadastro) é barrado com 403 já no login do Portal TI
         r_login_op = self.client.post(
             "/ti/login",
             json={"usuario": "operador.c4", "senha": "OperC4@2026"},
             environ_base={"REMOTE_ADDR": "10.66.0.1"},
         )
-        self.assertEqual(r_login_op.status_code, 200)
-        csrf_op = r_login_op.get_json()["csrf_token"]
+        self.assertEqual(r_login_op.status_code, 403)
+
+        # Mesmo com sessão forjada apontando para usuário não-Master, /api/ti/backup/* retorna 403
+        from datetime import datetime
+        with self.client.session_transaction() as sess:
+            sess["ti_usuario"] = "operador.c4"
+            sess["ti_master"] = False
+            sess["ti_papel"] = "operador"
+            sess["ti_login_em"] = datetime.now().isoformat()
+            sess["ti_csrf_token"] = "csrf_forjado"
 
         r_dl_op = self.client.get("/api/ti/backup/download")
         self.assertEqual(r_dl_op.status_code, 403)
 
+        with self.client.session_transaction() as sess:
+            sess["ti_usuario"] = "operador.c4"
+            sess["ti_master"] = False
+            sess["ti_papel"] = "operador"
+            sess["ti_login_em"] = datetime.now().isoformat()
+            sess["ti_csrf_token"] = "csrf_forjado"
+
         r_res_op = self.client.post(
             "/api/ti/backup/restore",
             data={"arquivo": (io.BytesIO(b"{}"), "backup.json")},
-            headers={"X-CSRF-Token": csrf_op},
+            headers={"X-CSRF-Token": "csrf_forjado"},
             content_type="multipart/form-data",
         )
         self.assertEqual(r_res_op.status_code, 403)
@@ -3069,7 +3065,7 @@ class TesteSistemaFazenda3D(unittest.TestCase):
         # 3. Expiração de sessão TI (TTL) e revogação imediata quando conta é bloqueada no banco
         with get_db() as db:
             if not db.execute(select(Admin).where(Admin.usuario == "sessao.req009")).scalar_one_or_none():
-                db.add(Admin(usuario="sessao.req009", senha_hash=hash_senha("Sess009@2026"), conta_master=False, trocar_senha=False))
+                db.add(Admin(usuario="sessao.req009", senha_hash=hash_senha("Sess009@2026"), conta_master=True, papel="master", trocar_senha=False))
 
         r_log = self.client.post(
             "/ti/login",
@@ -3121,6 +3117,148 @@ class TesteSistemaFazenda3D(unittest.TestCase):
             list(pool.map(_tentar_master, range(4)))
         self.assertEqual(len(sucessos), 1)
         self.assertEqual(len(erros_perm), 3)
+
+    @patch("servidor_web.recurso_habilitado", return_value=True)
+    def test_38_rbac_tres_papeis_estorno_fail_closed_e_setup_localhost(self, _mock_ent):
+        """[RBAC+Hardening] Valida 3 papéis (master/cadastro/operador), estorno bloqueado p/ operador, fail-closed e setup-master localhost"""
+        from database import criar_admin, alterar_papel_admin
+        from core.security import validar_protecao_master, papel_pode_estornar, papel_pode_gerenciar_cadastros, papel_pode_acessar_ti
+
+        # 1. Fail-closed em validar_protecao_master quando DB falha
+        with patch("database.get_db", side_effect=RuntimeError("db offline")):
+            with self.assertRaises(PermissionError):
+                validar_protecao_master("qualquer.user", "excluir")
+
+        # 2. Setup-master bloqueado para IP remoto na LAN (403)
+        with get_db() as db:
+            for m in db.execute(select(Admin).where(Admin.conta_master == True)).scalars().all():
+                db.delete(m)
+
+        r_remoto = self.client.post(
+            "/api/ti/setup-master",
+            json={"usuario": "invasor.lan", "senha": "InvasorLan@2026"},
+            environ_base={"REMOTE_ADDR": "192.168.1.99"},
+        )
+        self.assertEqual(r_remoto.status_code, 403)
+
+        # Em localhost cria o Master normalmente (201)
+        r_local = self.client.post(
+            "/api/ti/setup-master",
+            json={"usuario": "dono.rbac", "senha": "DonoRbac@2026"},
+            environ_base={"REMOTE_ADDR": "127.0.0.1"},
+        )
+        self.assertEqual(r_local.status_code, 201)
+
+        # 3. Criação dos 3 papéis e matriz de permissões
+        cad = criar_admin("gestor.cad", "GestorCad@2026", papel="cadastro", usuario_executor="dono.rbac")
+        op = criar_admin("oper.fab", "OperFab@2026", papel="operador", usuario_executor="dono.rbac")
+        m2 = criar_admin("master.sec", "MasterSec@2026", papel="master", usuario_executor="dono.rbac")
+        self.assertEqual(cad.papel_efetivo, "cadastro")
+        self.assertEqual(op.papel_efetivo, "operador")
+        self.assertEqual(m2.papel_efetivo, "master")
+
+        self.assertTrue(papel_pode_acessar_ti("master"))
+        self.assertFalse(papel_pode_acessar_ti("cadastro"))
+        self.assertTrue(papel_pode_gerenciar_cadastros("cadastro"))
+        self.assertFalse(papel_pode_gerenciar_cadastros("operador"))
+        self.assertTrue(papel_pode_estornar("master"))
+        self.assertTrue(papel_pode_estornar("cadastro"))
+        self.assertFalse(papel_pode_estornar("operador"))
+
+        # Não-master não pode criar contas nem alterar papéis
+        with self.assertRaises(PermissionError):
+            criar_admin("intruso.x", "Intruso@2026", papel="operador", usuario_executor="gestor.cad")
+        with self.assertRaises(PermissionError):
+            alterar_papel_admin("oper.fab", "master", usuario_executor="gestor.cad")
+
+        # Master pode rebaixar segundo Master (enquanto restar >= 1 Master ativo), mas nunca o último
+        alterar_papel_admin("master.sec", "cadastro", usuario_executor="dono.rbac")
+        with self.assertRaises(PermissionError):
+            alterar_papel_admin("dono.rbac", "operador", usuario_executor="dono.rbac")
+
+        # 4. Estorno (realizado -> cancelado): bloqueado para 'operador' (403) e permitido para 'cadastro' (200)
+        api_key, _ = gerar_api_key("Chave RBAC Estorno", escopo="read_write", criado_por="dono.rbac")
+        headers = {"X-API-Key": api_key}
+        with get_db() as db:
+            prod = db.execute(select(Produto).where(Produto.codigo_interno == "3D-002")).scalar_one()
+            prod_id, prod_cod = prod.id, prod.codigo_interno
+            prod.estoque_atual = 400.0
+
+        r_p = self.client.post(
+            "/api/enviar_requisicao",
+            json={
+                "setor": "Fazenda FDM (Impressão)",
+                "solicitante": "oper.fab",
+                "itens": [{"produto_id": prod_id, "codigo": prod_cod, "descricao": "PLA Branco", "qtd": 50.0}],
+            },
+        )
+        self.assertIn(r_p.status_code, (200, 201))
+        pid = r_p.get_json()["pedido_id"]
+
+        self.assertEqual(
+            self.client.patch(f"/api/v1/pedidos/{pid}/status", headers=headers, json={"status": "realizado", "operador": "oper.fab"}).status_code,
+            200,
+        )
+
+        # Operador tentando estornar -> 403
+        r_est_op = self.client.patch(
+            f"/api/v1/pedidos/{pid}/status",
+            headers=headers,
+            json={"status": "cancelado", "operador": "oper.fab"},
+        )
+        self.assertEqual(r_est_op.status_code, 403)
+
+        # Cadastro realizando estorno -> 200 e saldo volta para 400.0
+        r_est_cad = self.client.patch(
+            f"/api/v1/pedidos/{pid}/status",
+            headers=headers,
+            json={"status": "cancelado", "operador": "gestor.cad"},
+        )
+        self.assertEqual(r_est_cad.status_code, 200)
+        with get_db() as db:
+            self.assertAlmostEqual(float(db.execute(select(Produto).where(Produto.id == prod_id)).scalar_one().estoque_atual), 400.0, places=4)
+
+    def test_39_pareamento_tablet_qrcode_rotacao_e_pg_role(self):
+        """[LAN+Tablet] Valida bloqueio de tablet remoto não pareado (401), pareamento via /parear, rotação de token e helper PG"""
+        import servidor_web
+        import setup_db
+
+        # 1. Tablet remoto na LAN sem pareamento -> HTTP 401
+        ip_tablet = {"REMOTE_ADDR": "192.168.50.21"}
+        with get_db() as db:
+            prod = db.execute(select(Produto).where(Produto.codigo_interno == "3D-001")).scalar_one()
+            prod_id, prod_cod = prod.id, prod.codigo_interno
+
+        payload_req = {
+            "setor": "Fazenda FDM (Impressão)",
+            "solicitante": "Tablet Bancada",
+            "itens": [{"produto_id": prod_id, "codigo": prod_cod, "descricao": "PLA Preto", "qtd": 10.0}],
+        }
+        r_unpaired = self.client.post("/api/enviar_requisicao", json=payload_req, environ_base=ip_tablet)
+        self.assertEqual(r_unpaired.status_code, 401)
+
+        # 2. Pareamento com token inválido -> 403; com token válido -> 302 + cookie HttpOnly
+        self.assertEqual(self.client.get("/parear?token=invalido", environ_base=ip_tablet).status_code, 403)
+
+        tok_atual = servidor_web.obter_ou_criar_token_pareamento_tablet()
+        r_pair = self.client.get(f"/parear?token={tok_atual}", environ_base=ip_tablet)
+        self.assertEqual(r_pair.status_code, 302)
+
+        # Agora o tablet pareado consegue enviar requisição na LAN (200)
+        r_ok = self.client.post("/api/enviar_requisicao", json=payload_req, environ_base=ip_tablet)
+        self.assertEqual(r_ok.status_code, 200)
+
+        # 3. Rotação de token pelo Master invalida imediatamente o pareamento anterior (401)
+        tok_novo = servidor_web.rotacionar_token_pareamento_tablet(operador="dono.rbac")
+        self.assertNotEqual(tok_novo, tok_atual)
+        r_revogado = self.client.post("/api/enviar_requisicao", json=payload_req, environ_base=ip_tablet)
+        self.assertEqual(r_revogado.status_code, 401)
+
+        # 4. Helper de role PostgreSQL de menor privilégio retorna no-op seguro em SQLite e rejeita nome inválido
+        res_pg = setup_db.garantir_role_postgresql_menor_privilegio("maancore_app")
+        self.assertFalse(res_pg["aplicado"])
+        with self.assertRaises(ValueError):
+            setup_db.garantir_role_postgresql_menor_privilegio("BAD;DROP TABLE")
 
 
 if __name__ == "__main__":

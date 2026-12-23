@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS admins (
     tentativas INT DEFAULT 0,
     bloqueado BOOLEAN DEFAULT FALSE,
     conta_master BOOLEAN DEFAULT FALSE,
+    papel VARCHAR(32) NOT NULL DEFAULT 'operador',
     trocar_senha BOOLEAN DEFAULT FALSE,
     criado_em TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );

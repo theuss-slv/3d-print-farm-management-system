@@ -33,10 +33,11 @@ from config import (
     COMPANY_NAME, BRAND_DISPLAY, BRAND_SLOGAN, APP_NAME, APP_COPYRIGHT,
     FLASK_HOST, FLASK_PORT, FLASK_DEBUG, FLASK_SECRET_KEY, FLASK_SECRET_KEY_PERSISTIDA,
     INTERNAL_EVENT_TOKEN, INTERNAL_EVENT_TOKEN_PERSISTIDO,
+    HTTPS_ENABLED, SERVER_HOSTNAME,
     WAITRESS_THREADS, PASTA_REDE_PADRAO, DATABASE_URL, GEMINI_MODEL,
     GITHUB_RELEASE_REPO, GITHUB_RELEASE_TOKEN,
 )
-from core.security import verificar_senha
+from core.security import verificar_senha, papel_pode_acessar_ti
 from core.shifts import obter_turno_atual
 from core.audit import registrar_auditoria
 from core.realtime import publicar_evento, aguardar_evento, obter_ultimo_evento_id
@@ -96,6 +97,7 @@ app = Flask(__name__, template_folder=TEMPLATES_DIR, static_folder=STATIC_DIR)
 app.secret_key = FLASK_SECRET_KEY or os.getenv("FLASK_SECRET_KEY") or secrets.token_hex(32)
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = bool(HTTPS_ENABLED)
 app.config["MAX_CONTENT_LENGTH"] = MAX_BACKUP_UPLOAD_BYTES
 
 
@@ -117,6 +119,83 @@ TI_SESSION_TTL_SEG = 8 * 3600  # 8 horas (REQ-009/A6)
 _SSE_LOCK = threading.Lock()
 _SSE_CONEXOES_ATIVAS = 0
 MAX_SSE_CONEXOES = max(8, WAITRESS_THREADS // 2)  # Evita exaustão de threads Waitress (REQ-009/A9)
+
+_TABLET_RATE_IP: Dict[str, List[float]] = {}
+_TABLET_RATE_MAX = 60
+_TABLET_RATE_JANELA_SEG = 60
+_TABLET_COOKIE_NAME = "tablet_pairing_token"
+_CONFIG_TABLET_TOKEN = "tablet_pairing_token"
+
+
+def obter_ou_criar_token_pareamento_tablet() -> str:
+    """Retorna o token persistente de pareamento de tablets (criando um seguro de 32 bytes na 1ª vez)."""
+    atual = (obter_config(_CONFIG_TABLET_TOKEN, "") or "").strip()
+    if atual and len(atual) >= 24:
+        return atual
+    novo = secrets.token_urlsafe(24)
+    salvar_config(_CONFIG_TABLET_TOKEN, novo, "Token rotacionável de pareamento de tablets via QR Code")
+    return novo
+
+
+def rotacionar_token_pareamento_tablet(operador: str = "Master") -> str:
+    """Rotaciona o token de pareamento de tablets, invalidando imediatamente todos os dispositivos antigos."""
+    novo = secrets.token_urlsafe(24)
+    salvar_config(_CONFIG_TABLET_TOKEN, novo, "Token rotacionável de pareamento de tablets via QR Code")
+    registrar_auditoria(operador, "Rotacionou token de pareamento de tablets (QR Code)", origem="WEB")
+    return novo
+
+
+def _url_base_tablet() -> str:
+    esquema = "https" if HTTPS_ENABLED else "http"
+    host = (SERVER_HOSTNAME or "").strip() or obter_ip_local()
+    return f"{esquema}://{host}:{FLASK_PORT}"
+
+
+def _validar_dispositivo_tablet_e_rate_limit():
+    """
+    Protege endpoints operacionais de tablet na LAN:
+    1. Exige dispositivo pareado via QR Code (cookie HttpOnly ou X-Tablet-Token) para acessos remotos na LAN.
+    2. Aplica rate limit por IP (60 reqs/min).
+    Retorna None se autorizado, ou (response, status_code) se bloqueado.
+    """
+    ip_cliente = _obter_ip_cliente()
+    eh_localhost = ip_cliente in ("127.0.0.1", "::1")
+
+    # 1. Rate limit por IP para endpoints operacionais
+    agora = time.time()
+    if len(_TABLET_RATE_IP) > 1000:
+        expirados = [
+            k for k, v in _TABLET_RATE_IP.items()
+            if not any((agora - ts) < _TABLET_RATE_JANELA_SEG for ts in v)
+        ]
+        for k in expirados:
+            _TABLET_RATE_IP.pop(k, None)
+    janela = [ts for ts in _TABLET_RATE_IP.get(ip_cliente, []) if (agora - ts) < _TABLET_RATE_JANELA_SEG]
+    if len(janela) >= _TABLET_RATE_MAX:
+        _TABLET_RATE_IP[ip_cliente] = janela
+        return jsonify({
+            "status": "error",
+            "code": 429,
+            "message": "Muitas requisições operacionais deste dispositivo. Aguarde alguns segundos.",
+        }), 429
+    janela.append(agora)
+    _TABLET_RATE_IP[ip_cliente] = janela
+
+    # 2. Validação de pareamento para dispositivos remotos na LAN (ou se sessão TI ativa)
+    if not eh_localhost and not session.get("ti_usuario"):
+        esperado = obter_ou_criar_token_pareamento_tablet()
+        recebido = (
+            request.cookies.get(_TABLET_COOKIE_NAME)
+            or request.headers.get("X-Tablet-Token")
+            or ""
+        ).strip()
+        if not recebido or not hmac.compare_digest(recebido, esperado):
+            return jsonify({
+                "status": "error",
+                "code": 401,
+                "message": "Dispositivo não pareado. Escaneie o QR Code de pareamento no Portal de TI (/ti).",
+            }), 401
+    return None
 
 _SWAGGER_CUSTOM_CSS = """
 <style id="saas-swagger-theme">
@@ -446,9 +525,36 @@ def get_produtos_operacionais():
         ])
 
 
+@app.route("/parear", methods=["GET"])
+def parear_tablet_via_qrcode():
+    """Valida o token do QR Code e grava cookie HttpOnly autorizando este tablet na LAN."""
+    token_req = (request.args.get("token") or "").strip()
+    token_esperado = obter_ou_criar_token_pareamento_tablet()
+    if not token_req or not hmac.compare_digest(token_req, token_esperado):
+        return jsonify({
+            "status": "error",
+            "code": 403,
+            "message": "Token de pareamento inválido ou rotacionado. Escaneie o QR Code atual no Portal de TI.",
+        }), 403
+    resp = redirect("/")
+    resp.set_cookie(
+        _TABLET_COOKIE_NAME,
+        token_esperado,
+        httponly=True,
+        samesite="Lax",
+        secure=bool(HTTPS_ENABLED),
+        max_age=365 * 24 * 3600,
+    )
+    return resp
+
+
 @app.route("/api/enviar_requisicao", methods=["POST"])
 def receber_requisicao_tablet():
     """Recebe e persiste requisição originada do tablet no banco de dados."""
+    bloqueio_tablet = _validar_dispositivo_tablet_e_rate_limit()
+    if bloqueio_tablet is not None:
+        return bloqueio_tablet
+
     lic = obter_status_licenca()
     if lic.get("bloqueado"):
         return jsonify({
@@ -627,6 +733,10 @@ def get_impressoras_operacionais():
 @app.route("/api/checklist_maquina", methods=["POST"])
 def receber_checklist_maquina_tablet():
     """Valida e registra um checklist operacional de impressora enviado pelo tablet."""
+    bloqueio_tablet = _validar_dispositivo_tablet_e_rate_limit()
+    if bloqueio_tablet is not None:
+        return bloqueio_tablet
+
     dados = request.get_json(silent=True)
     if not isinstance(dados, dict):
         return jsonify({"status": "error", "message": "Payload JSON inválido."}), 400
@@ -1437,6 +1547,36 @@ def api_alterar_status_pedido(pedido_id: int):
                     "status": "error",
                     "message": f"Transição de status inválida: '{status_anterior}' -> '{novo_status}'.",
                 }), 409
+
+            if novo_status == "cancelado" and status_anterior == "realizado":
+                # Estorno atômico restrito a usuários 'master' ou 'cadastro' (validado ANTES de mutar ped.status)
+                from core.security import papel_pode_estornar
+
+                papel_req = str(dados.get("operador_papel") or "").strip().lower()
+                if session.get("ti_usuario"):
+                    if not papel_pode_estornar(session.get("ti_papel"), conta_master=bool(session.get("ti_master"))):
+                        return jsonify({
+                            "status": "error",
+                            "code": 403,
+                            "message": "Apenas usuários 'master' ou 'cadastro' podem cancelar pedidos já realizados (estorno de estoque).",
+                        }), 403
+                elif papel_req:
+                    if not papel_pode_estornar(papel_req):
+                        return jsonify({
+                            "status": "error",
+                            "code": 403,
+                            "message": "Apenas usuários 'master' ou 'cadastro' podem cancelar pedidos já realizados (estorno de estoque).",
+                        }), 403
+                else:
+                    adm_op = db.execute(
+                        select(Admin).where(func.lower(Admin.usuario) == str(operador).strip().lower())
+                    ).scalar_one_or_none()
+                    if adm_op is not None and not papel_pode_estornar(adm_op.papel_efetivo, conta_master=bool(adm_op.conta_master)):
+                        return jsonify({
+                            "status": "error",
+                            "code": 403,
+                            "message": "Apenas usuários 'master' ou 'cadastro' podem cancelar pedidos já realizados (estorno de estoque).",
+                        }), 403
 
             ped.status = novo_status
             agora = datetime.now()
@@ -2365,7 +2505,15 @@ def require_ti_session(f):
                     "code": 401,
                     "message": "Sessão invalidada: conta administrativa inexistente ou bloqueada."
                 }), 401
+            if not papel_pode_acessar_ti(adm_db.papel_efetivo, conta_master=bool(adm_db.conta_master)):
+                session.clear()
+                return jsonify({
+                    "status": "error",
+                    "code": 403,
+                    "message": "Acesso negado: o Portal Web TI é exclusivo para usuários Master."
+                }), 403
             session["ti_master"] = bool(adm_db.conta_master)
+            session["ti_papel"] = adm_db.papel_efetivo
 
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
             esperado = session.get("ti_csrf_token") or ""
@@ -2458,9 +2606,16 @@ def _ler_logs_estruturados(
 def api_ti_setup_master():
     """
     Endpoint de configuração inicial urgente do Usuário Master Principal.
-    Permite criação não autenticada EXCLUSIVAMENTE enquanto existe_usuario_master() for False;
-    retorna HTTP 403 imediatamente assim que existir qualquer Usuário Master no banco.
+    Permite criação não autenticada EXCLUSIVAMENTE a partir de localhost (127.0.0.1 / ::1)
+    e enquanto existe_usuario_master() for False; retorna HTTP 403 caso contrário.
     """
+    if _obter_ip_cliente() not in ("127.0.0.1", "::1"):
+        return jsonify({
+            "status": "error",
+            "code": 403,
+            "message": "A criação inicial do Usuário Master só é permitida localmente no servidor (localhost)."
+        }), 403
+
     if existe_usuario_master():
         return jsonify({
             "status": "error",
@@ -2561,8 +2716,21 @@ def ti_login():
     _TI_LOGIN_FALHAS_IP.pop(ip_cliente, None)
     user_ok = adm_ok.usuario
     is_master = bool(adm_ok.conta_master)
+    if not papel_pode_acessar_ti(adm_ok.papel_efetivo, conta_master=is_master):
+        session.clear()
+        registrar_auditoria(
+            user_ok,
+            f"Acesso negado ao Portal Web TI (papel={adm_ok.papel_efetivo}, IP={ip_cliente})",
+            origem="WEB",
+        )
+        return jsonify({
+            "status": "error",
+            "message": "Acesso negado: o Portal Web TI é exclusivo para usuários Master."
+        }), 403
+
     session["ti_usuario"] = user_ok
     session["ti_master"] = is_master
+    session["ti_papel"] = adm_ok.papel_efetivo
     session["ti_login_em"] = datetime.now().isoformat()
     csrf_token = secrets.token_urlsafe(32)
     session["ti_csrf_token"] = csrf_token
@@ -2594,12 +2762,24 @@ def ti_logout():
 @app.route("/ti", methods=["GET"])
 @app.route("/admin", methods=["GET"])
 def ti_portal_dashboard():
-    """Renderiza o Portal de TI & Observabilidade (protegido por sessão) ou onboarding urgente de Master."""
+    """Renderiza o Portal de TI & Observabilidade (exclusivo para Master autenticado) ou onboarding urgente."""
     if not existe_usuario_master():
         session.clear()
         return redirect("/ti/login")
-    if not session.get("ti_usuario"):
+    usuario_sess = session.get("ti_usuario")
+    if not usuario_sess:
         return redirect("/ti/login")
+    with get_db() as db:
+        adm_sess = db.execute(
+            select(Admin).where(func.lower(Admin.usuario) == str(usuario_sess).strip().lower())
+        ).scalar_one_or_none()
+        if (
+            adm_sess is None
+            or bool(adm_sess.bloqueado)
+            or not papel_pode_acessar_ti(adm_sess.papel_efetivo, conta_master=bool(adm_sess.conta_master))
+        ):
+            session.clear()
+            return redirect("/ti/login")
 
     ip_local = obter_ip_local()
     csrf_token = _obter_ou_criar_csrf_token()
@@ -2942,12 +3122,31 @@ def api_ti_backup_agendamento():
         return jsonify({"status": "error", "message": str(exc)}), 500
 
 
+@app.route("/api/ti/tablet-token/rotacionar", methods=["POST"])
+@require_ti_session
+def api_ti_rotacionar_token_tablet():
+    """Rotaciona o token de pareamento de tablets (exclusivo Master), invalidando dispositivos antigos."""
+    if not session.get("ti_master"):
+        return jsonify({
+            "status": "error",
+            "code": 403,
+            "message": "Apenas o Usuário Master pode rotacionar o token de pareamento dos tablets.",
+        }), 403
+    usuario = str(session.get("ti_usuario") or "Master")
+    novo_token = rotacionar_token_pareamento_tablet(operador=usuario)
+    return jsonify({
+        "status": "sucesso",
+        "message": "Token de pareamento rotacionado com sucesso. Reescaneie o QR Code nos tablets autorizados.",
+        "url_pareamento": f"{_url_base_tablet()}/parear?token={novo_token}",
+    })
+
+
 @app.route("/api/ti/qrcode.svg", methods=["GET"])
 @require_ti_session
 def api_ti_qrcode_svg():
-    """Gera QR Code vetorial SVG offline apontando para http://<LOCAL_IP>:<FLASK_PORT>."""
-    ip_local = obter_ip_local()
-    url_tablet = f"http://{ip_local}:{FLASK_PORT}"
+    """Gera QR Code vetorial SVG offline apontando para <esquema>://<host>:<port>/parear?token=<token>."""
+    token_pareamento = obter_ou_criar_token_pareamento_tablet()
+    url_tablet = f"{_url_base_tablet()}/parear?token={token_pareamento}"
     svg = qrcode_offline.gerar_qrcode_svg(url_tablet)
     return Response(svg, mimetype="image/svg+xml", headers={"Cache-Control": "no-store"})
 

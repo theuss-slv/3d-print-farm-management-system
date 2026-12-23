@@ -18,7 +18,7 @@ from database import Base, Configuracao, engine, get_db
 
 log = logging.getLogger("estoque.migrations")
 
-SCHEMA_VERSION_ATUAL = 2
+SCHEMA_VERSION_ATUAL = 3
 
 
 def _obter_colunas_tabela(conn: Any, nome_tabela: str) -> Set[str]:
@@ -158,8 +158,33 @@ def _migracao_v2_schema_3d_e_frota(conn: Any) -> List[str]:
     return alteracoes
 
 
+def _migracao_v3_rbac_papeis(conn: Any) -> List[str]:
+    """
+    Migração incremental v2 -> v3:
+    - Adiciona coluna 'papel' (master | cadastro | operador) em admins de forma não destrutiva.
+    - Backfill seguro: contas com conta_master=TRUE recebem 'master'; demais existentes recebem 'cadastro'.
+    """
+    alteracoes: List[str] = []
+    if _adicionar_coluna_segura(
+        conn,
+        "admins",
+        "papel",
+        "VARCHAR(32) NOT NULL DEFAULT 'operador'",
+        "VARCHAR(32) NOT NULL DEFAULT 'operador'",
+    ):
+        alteracoes.append("admins.papel")
+        if engine.dialect.name == "sqlite":
+            conn.execute(text("UPDATE admins SET papel = 'master' WHERE conta_master = 1"))
+            conn.execute(text("UPDATE admins SET papel = 'cadastro' WHERE conta_master = 0 AND (papel IS NULL OR papel = '' OR papel = 'operador')"))
+        else:
+            conn.execute(text("UPDATE admins SET papel = 'master' WHERE conta_master IS TRUE"))
+            conn.execute(text("UPDATE admins SET papel = 'cadastro' WHERE conta_master IS FALSE AND (papel IS NULL OR papel = '' OR papel = 'operador')"))
+    return alteracoes
+
+
 MIGRACOES = [
     (2, "Schema 3D, frota de impressoras, checklists e índices", _migracao_v2_schema_3d_e_frota),
+    (3, "RBAC 3 papéis (master, cadastro, operador) em admins", _migracao_v3_rbac_papeis),
 ]
 
 

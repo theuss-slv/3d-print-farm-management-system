@@ -39,6 +39,8 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 FLASK_HOST = os.getenv("FLASK_HOST", "0.0.0.0")
 FLASK_PORT = int(os.getenv("FLASK_PORT", "5000"))
 FLASK_DEBUG = os.getenv("FLASK_DEBUG", "false").strip().lower() in ("true", "1", "yes", "sim")
+HTTPS_ENABLED = os.getenv("HTTPS_ENABLED", "false").strip().lower() in ("true", "1", "yes", "sim")
+SERVER_HOSTNAME = os.getenv("SERVER_HOSTNAME", "").strip()
 WAITRESS_THREADS = max(4, int(os.getenv("WAITRESS_THREADS", "32")))
 
 _raw_secret = os.getenv("FLASK_SECRET_KEY", "").strip()
@@ -80,7 +82,7 @@ SERVER_URL = _raw_server_url
 PASTA_ASSETS = os.path.join(RESOURCE_DIR, "assets")
 
 # ---- Atualizador Automático & Lista de Revogação via GitHub Releases ----
-DEFAULT_GITHUB_RELEASE_REPO = "theuss-slv/Projeto_req_Reestruturado"
+DEFAULT_GITHUB_RELEASE_REPO = "theuss-slv/3d-print-farm-management-system"
 REVOCATION_RELEASE_TAG = "revocation-list"
 GITHUB_RELEASE_REPO = (os.getenv("GITHUB_RELEASE_REPO") or "").strip() or DEFAULT_GITHUB_RELEASE_REPO
 GITHUB_RELEASE_TOKEN = (os.getenv("GITHUB_RELEASE_TOKEN") or "").strip()

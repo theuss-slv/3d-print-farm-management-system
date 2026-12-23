@@ -32,6 +32,37 @@ def verificar_senha(senha: str, hash_armazenado: str) -> bool:
         return False
 
 
+PAPEL_MASTER = "master"
+PAPEL_CADASTRO = "cadastro"
+PAPEL_OPERADOR = "operador"
+PAPEIS_VALIDOS = (PAPEL_MASTER, PAPEL_CADASTRO, PAPEL_OPERADOR)
+
+
+def normalizar_papel(papel: Optional[str], conta_master: bool = False) -> str:
+    """Normaliza o papel RBAC para um dos 3 perfis oficiais: master, cadastro ou operador."""
+    if conta_master:
+        return "master"
+    p = (papel or "").strip().lower()
+    if p in PAPEIS_VALIDOS:
+        return p
+    return "operador"
+
+
+def papel_pode_estornar(papel: Optional[str], conta_master: bool = False) -> bool:
+    """Apenas 'master' e 'cadastro' podem cancelar pedido já realizado (estorno de estoque)."""
+    return normalizar_papel(papel, conta_master=conta_master) in ("master", "cadastro")
+
+
+def papel_pode_gerenciar_cadastros(papel: Optional[str], conta_master: bool = False) -> bool:
+    """Apenas 'master' e 'cadastro' podem gerenciar produtos, impressoras, setores, turnos e ajustes de estoque."""
+    return normalizar_papel(papel, conta_master=conta_master) in ("master", "cadastro")
+
+
+def papel_pode_acessar_ti(papel: Optional[str], conta_master: bool = False) -> bool:
+    """Apenas 'master' pode acessar gestão de usuários, backups, licença, API Keys, webhooks e Portal TI."""
+    return normalizar_papel(papel, conta_master=conta_master) == "master"
+
+
 def validar_protecao_master(
     usuario_alvo: str,
     acao: str = "modificar",
@@ -40,7 +71,7 @@ def validar_protecao_master(
     """
     Proteção dinâmica do Usuário Master Principal (admin.conta_master / is_master == True):
     impede exclusão, desativação, rebaixamento ou alteração não autorizada da conta Master
-    cadastrada no banco de dados (sem nomes hardcoded).
+    cadastrada no banco de dados (fail-closed em caso de erro de consulta ao banco).
     """
     alvo_protegido = bool(is_master) if is_master is not None else False
     if is_master is None and usuario_alvo and usuario_alvo.strip():
@@ -55,8 +86,11 @@ def validar_protecao_master(
                 ).scalar_one_or_none()
                 if adm is not None and bool(adm.conta_master):
                     alvo_protegido = True
-        except Exception:
-            alvo_protegido = False
+        except Exception as exc:
+            # Fail-closed: nunca liberar operação sensível se a verificação do Master falhar
+            raise PermissionError(
+                f"Não foi possível verificar a proteção da conta Master (fail-closed): {exc}"
+            ) from exc
 
     if alvo_protegido:
         acao_low = (acao or "").strip().lower()

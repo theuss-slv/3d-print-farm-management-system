@@ -46,7 +46,8 @@ from config import (
     COR_SUCESSO, COR_SUCESSO_HOVER, COR_ALERTA, COR_ALERTA_HOVER
 )
 from core.security import (
-    hash_senha, verificar_senha, validar_protecao_master, validar_forca_senha
+    hash_senha, verificar_senha, validar_protecao_master, validar_forca_senha,
+    normalizar_papel, PAPEL_MASTER, PAPEL_CADASTRO, PAPEL_OPERADOR,
 )
 from core.shifts import obter_turno_atual
 from core.audit import registrar_auditoria
@@ -810,10 +811,14 @@ def tela_admin_login():
                         target=lambda: registrar_auditoria(admin_obj.usuario, "Login administrativo bem-sucedido", "DESKTOP"),
                         daemon=True,
                     ).start()
+                    papel_atual = admin_obj.papel_efetivo
                     if admin_obj.trocar_senha:
-                        tela_trocar_senha(admin_obj.usuario, bool(admin_obj.is_master))
+                        tela_trocar_senha(admin_obj.usuario, bool(admin_obj.is_master), papel_atual)
+                    elif papel_atual == PAPEL_OPERADOR:
+                        turno_op, data_turno_op, _ = obter_turno_atual()
+                        tela_conferencia(admin_obj.usuario, turno_op, data_turno_op)
                     else:
-                        tela_admin_painel(admin_obj.usuario, bool(admin_obj.is_master))
+                        tela_admin_painel(admin_obj.usuario, bool(admin_obj.is_master), papel_atual)
                     return
                 if btn_acessar.winfo_exists():
                     btn_acessar.configure(state="normal", text="Acessar Painel")
@@ -838,7 +843,8 @@ def tela_admin_login():
 # =====================================================================
 # TELA: TROCA OBRIGATÓRIA DE SENHA
 # =====================================================================
-def tela_trocar_senha(usuario, is_master):
+def tela_trocar_senha(usuario, is_master, papel=None):
+    papel_efetivo = normalizar_papel(papel, conta_master=bool(is_master))
     limpar_tela()
     janela.geometry("400x450")
     ctk.CTkLabel(janela, text="Defina uma nova senha", font=("Arial", 20, "bold"), text_color=COR_ALERTA).pack(pady=(40, 10))
@@ -859,7 +865,11 @@ def tela_trocar_senha(usuario, is_master):
             return messagebox.showwarning("Aviso", str(exc))
 
         messagebox.showinfo("Sucesso", "Senha alterada com sucesso!")
-        tela_admin_painel(usuario, is_master)
+        if papel_efetivo == PAPEL_OPERADOR:
+            turno_op, data_turno_op, _ = obter_turno_atual()
+            tela_conferencia(usuario, turno_op, data_turno_op)
+        else:
+            tela_admin_painel(usuario, is_master, papel_efetivo)
 
     ctk.CTkButton(janela, text="Salvar Senha", height=40, fg_color=COR_ALERTA, text_color="white", hover_color=COR_ALERTA_HOVER, command=salvar_nova_senha).pack(pady=20)
     ctk.CTkButton(janela, text="Cancelar", fg_color="transparent", border_width=1, border_color=COR_DESTAQUE, text_color=COR_DESTAQUE, hover_color=COR_SUPERFICIE_2, command=tela_login).pack(pady=10)
@@ -869,7 +879,18 @@ def tela_trocar_senha(usuario, is_master):
 # =====================================================================
 # TELA 3: PAINEL ADMINISTRATIVO COM ABAS
 # =====================================================================
-def tela_admin_painel(usuario_atual, is_master):
+def tela_admin_painel(usuario_atual, is_master, papel=None):
+    papel_atual = normalizar_papel(papel, conta_master=bool(is_master))
+    is_master = (papel_atual == PAPEL_MASTER)
+    if papel_atual == PAPEL_OPERADOR:
+        messagebox.showinfo(
+            "Acesso Operacional",
+            "Usuários com papel 'Operador' têm acesso exclusivo ao painel operacional (Kanban).",
+        )
+        turno_op, data_turno_op, _ = obter_turno_atual()
+        tela_conferencia(usuario_atual, turno_op, data_turno_op)
+        return
+
     bloqueado_rev, lic_rev = deve_bloquear_ui_revogada()
     if bloqueado_rev:
         tela_licenca_revogada(lic_rev)
@@ -878,9 +899,10 @@ def tela_admin_painel(usuario_atual, is_master):
     janela.geometry("1100x740")
     janela.minsize(980, 640)
 
+    label_papel_header = "Master" if is_master else "Cadastro"
     cabecalho = ctk.CTkFrame(janela, fg_color="transparent")
     cabecalho.pack(fill="x", padx=20, pady=10)
-    ctk.CTkLabel(cabecalho, text=f"⚙️ Painel de Controle ({usuario_atual})", font=("Arial", 22, "bold"), text_color=COR_DESTAQUE).pack(side="left")
+    ctk.CTkLabel(cabecalho, text=f"⚙️ Painel de Controle ({usuario_atual} · {label_papel_header})", font=("Arial", 22, "bold"), text_color=COR_DESTAQUE).pack(side="left")
 
     def abrir_portal_ti_navegador():
         base_url = (SERVER_URL or "").strip().rstrip("/") or f"http://127.0.0.1:{FLASK_PORT}"
@@ -892,15 +914,16 @@ def tela_admin_painel(usuario_atual, is_master):
             messagebox.showerror("Erro ao Abrir Navegador", f"Não foi possível abrir o Portal Web TI ({url_ti}):\n{exc}")
 
     ctk.CTkButton(cabecalho, text="Sair do Painel", fg_color=COR_PERIGO, hover_color=COR_PERIGO_HOVER, width=100, command=tela_login).pack(side="right")
-    ctk.CTkButton(
-        cabecalho,
-        text="🌐 Portal Web TI",
-        font=("Arial", 13, "bold"),
-        fg_color=COR_PRIMARIA,
-        hover_color=COR_PRIMARIA_HOVER,
-        text_color="#FFFFFF",
-        command=abrir_portal_ti_navegador,
-    ).pack(side="right", padx=(0, 10))
+    if is_master:
+        ctk.CTkButton(
+            cabecalho,
+            text="🌐 Portal Web TI",
+            font=("Arial", 13, "bold"),
+            fg_color=COR_PRIMARIA,
+            hover_color=COR_PRIMARIA_HOVER,
+            text_color="#FFFFFF",
+            command=abrir_portal_ti_navegador,
+        ).pack(side="right", padx=(0, 10))
 
     # Faixa superior de status da licença SaaS no Painel Administrativo
     lic_adm = obter_status_licenca()
@@ -917,7 +940,7 @@ def tela_admin_painel(usuario_atual, is_master):
         text_color="#FFFFFF",
         height=28,
         command=lambda: abrir_modal_licenca(
-            ao_ativar_callback=lambda: tela_admin_painel(usuario_atual, is_master),
+            ao_ativar_callback=lambda: tela_admin_painel(usuario_atual, is_master, papel_atual),
             operador_atual=usuario_atual,
         ),
     ).pack(side="right", padx=10, pady=5)
@@ -1456,26 +1479,58 @@ def tela_admin_painel(usuario_atual, is_master):
         frame_cad_user.pack(side="left", fill="y", padx=10, pady=10)
         frame_cad_user.pack_propagate(False)
 
-        ctk.CTkLabel(frame_cad_user, text="Novo Administrador", font=("Arial", 16, "bold"), text_color=COR_DESTAQUE).pack(pady=20)
+        ctk.CTkLabel(frame_cad_user, text="Novo Usuário", font=("Arial", 16, "bold"), text_color=COR_DESTAQUE).pack(pady=(20, 12))
         campo_novo_user = ctk.CTkEntry(frame_cad_user, placeholder_text="Usuário", height=38)
         campo_novo_user.pack(fill="x", padx=15, pady=8)
         campo_nova_senha = ctk.CTkEntry(frame_cad_user, placeholder_text="Senha temporária", show="*", height=38)
         campo_nova_senha.pack(fill="x", padx=15, pady=8)
-        check_master_var = ctk.IntVar(value=0)
-        ctk.CTkCheckBox(frame_cad_user, text="Privilégio Master", variable=check_master_var).pack(pady=12)
+
+        OPCOES_PAPEL = {
+            "Operador — Kanban / Operação": PAPEL_OPERADOR,
+            "Cadastro — Produtos / Impressoras": PAPEL_CADASTRO,
+            "Master — Dono do Sistema": PAPEL_MASTER,
+        }
+        LABELS_PAPEL_TABELA = {
+            PAPEL_MASTER: "👑 Master",
+            PAPEL_CADASTRO: "📦 Cadastro",
+            PAPEL_OPERADOR: "🖨️ Operador",
+        }
+
+        ctk.CTkLabel(frame_cad_user, text="Papel de Acesso:", font=("Arial", 12, "bold"), text_color=COR_TEXTO_SUAVE).pack(anchor="w", padx=15, pady=(10, 2))
+        combo_papel_var = ctk.StringVar(value="Operador — Kanban / Operação")
+        combo_papel = ctk.CTkOptionMenu(
+            frame_cad_user,
+            values=list(OPCOES_PAPEL.keys()),
+            variable=combo_papel_var,
+            height=36,
+        )
+        combo_papel.pack(fill="x", padx=15, pady=(2, 8))
+
+        ctk.CTkLabel(
+            frame_cad_user,
+            text=(
+                "• Operador: apenas Kanban / separação (sem estorno)\n"
+                "• Cadastro: produtos, impressoras e estorno\n"
+                "• Master: controle total (usuários, TI, backups)"
+            ),
+            font=("Arial", 11),
+            text_color=COR_TEXTO_SUAVE,
+            justify="left",
+            wraplength=300,
+        ).pack(anchor="w", padx=15, pady=(2, 8))
 
         frame_lista_user = ctk.CTkFrame(tab_users)
         frame_lista_user.pack(side="right", fill="both", expand=True, padx=10, pady=10)
-        ctk.CTkLabel(frame_lista_user, text="Usuários Administrativos", font=("Arial", 16, "bold")).pack(pady=10)
+        ctk.CTkLabel(frame_lista_user, text="Usuários Cadastrados", font=("Arial", 16, "bold")).pack(pady=10)
 
         tabela_users = ttk.Treeview(frame_lista_user, columns=("usuario", "status", "tipo", "trocar_senha"), show="headings", height=10)
         tabela_users.heading("usuario", text="Usuário")
         tabela_users.heading("status", text="Status")
-        tabela_users.heading("tipo", text="Tipo")
+        tabela_users.heading("tipo", text="Papel")
         tabela_users.heading("trocar_senha", text="Trocar Senha")
         tabela_users.column("usuario", width=160, anchor="w")
         tabela_users.column("status", width=110, anchor="center")
-        tabela_users.column("tipo", width=120, anchor="center")
+        tabela_users.column("tipo", width=130, anchor="center")
         tabela_users.column("trocar_senha", width=100, anchor="center")
         tabela_users.pack(fill="both", expand=True, padx=10, pady=10)
 
@@ -1487,17 +1542,21 @@ def tela_admin_painel(usuario_atual, is_master):
             with get_db() as db:
                 admins = db.execute(select(Admin).order_by(Admin.id)).scalars().all()
                 for a in admins:
-                    admins_master_map[a.usuario.lower()] = bool(a.is_master)
+                    papel_a = a.papel_efetivo
+                    admins_master_map[a.usuario.lower()] = (papel_a == PAPEL_MASTER)
                     tabela_users.insert("", "end", values=(
                         a.usuario,
                         "🔴 BLOQUEADO" if a.bloqueado else "🟢 Ativo",
-                        "👑 MASTER" if a.is_master else "Gerente",
+                        LABELS_PAPEL_TABELA.get(papel_a, papel_a),
                         "Sim" if a.trocar_senha else "Não"
                     ))
             atualizar_botoes_usuario()
 
         def add_user():
-            u, s, m = campo_novo_user.get().strip().lower(), campo_nova_senha.get().strip(), check_master_var.get()
+            u = campo_novo_user.get().strip().lower()
+            s = campo_nova_senha.get().strip()
+            papel_novo = OPCOES_PAPEL.get(combo_papel_var.get(), PAPEL_OPERADOR)
+            eh_master_novo = (papel_novo == PAPEL_MASTER)
             if not u or not s:
                 return messagebox.showwarning("Aviso", "Preencha usuário e senha!")
             try:
@@ -1512,15 +1571,24 @@ def tela_admin_painel(usuario_atual, is_master):
                 existente = db.execute(select(Admin).where(func.lower(Admin.usuario) == u)).scalar_one_or_none()
                 if existente:
                     return messagebox.showerror("Erro", "Este usuário já existe!")
-                novo = Admin(usuario=u, senha_hash=hash_senha(s), conta_master=bool(m), trocar_senha=True)
+                novo = Admin(
+                    usuario=u,
+                    senha_hash=hash_senha(s),
+                    conta_master=eh_master_novo,
+                    papel=papel_novo,
+                    trocar_senha=True,
+                )
                 db.add(novo)
 
             campo_novo_user.delete(0, "end")
             campo_nova_senha.delete(0, "end")
-            check_master_var.set(0)
-            registrar_auditoria(usuario_atual, f"Criou admin '{u}' ({'master' if m else 'gerente'})")
+            combo_papel_var.set("Operador — Kanban / Operação")
+            registrar_auditoria(usuario_atual, f"Criou usuário '{u}' (papel={papel_novo})")
             carregar_users()
-            messagebox.showinfo("Sucesso", "Usuário criado com troca obrigatória de senha no primeiro acesso.")
+            messagebox.showinfo(
+                "Sucesso",
+                f"Usuário '{u}' ({LABELS_PAPEL_TABELA.get(papel_novo, papel_novo)}) criado com troca obrigatória de senha no primeiro acesso.",
+            )
 
         def toggle_status_user():
             sel = tabela_users.selection()
@@ -2480,7 +2548,7 @@ def tela_admin_painel(usuario_atual, is_master):
                     f"Plano {novo_st['plano_nome']} ativado para {novo_st['cliente']}!\n"
                     f"Validade: {novo_st['expira_em_br']}.",
                 )
-                tela_admin_painel(usuario_atual, is_master)
+                tela_admin_painel(usuario_atual, is_master, papel_atual)
             except ValueError as exc:
                 messagebox.showerror("Chave Inválida", str(exc))
 
@@ -2826,6 +2894,13 @@ def tela_conferencia(nome_operador, turno, data_turno):
                 with get_db() as db:
                     ped = db.execute(select(Pedido).where(Pedido.id == pid)).scalar_one_or_none()
                     if ped:
+                        if ped.status == "realizado":
+                            messagebox.showerror(
+                                "Permissão Negada",
+                                "Pedidos já realizados só podem ser cancelados (estorno) por usuários 'master' ou 'cadastro'.",
+                                parent=dlg,
+                            )
+                            return
                         ped.status = "cancelado"
                 registrar_auditoria(nome_operador, f"Cancelou Pedido #{pid}")
                 notificar_evento_realtime("pedido_atualizado", {"pedido_id": pid, "status": "cancelado"})

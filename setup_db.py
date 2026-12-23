@@ -14,7 +14,12 @@ import secrets
 
 from sqlalchemy import text, select
 
-from config import RESOURCE_DIR, PASTA_REDE_PADRAO, garantir_flask_secret_key_no_env
+from config import (
+    RESOURCE_DIR,
+    PASTA_REDE_PADRAO,
+    garantir_flask_secret_key_no_env,
+    garantir_internal_event_token_no_env,
+)
 from database import (
     engine, Base, get_db, CHAVE_PROVISIONAMENTO_SISTEMA,
     Configuracao, Setor, Turno, Admin, Produto, ApiKey, Webhook,
@@ -255,18 +260,62 @@ def semear_dados_iniciais(is_reset: bool = False):
     print("\nPronto para iniciar o sistema via 'python main.py'.\n")
 
 
+def garantir_role_postgresql_menor_privilegio(
+    nome_role: str = "maancore_app",
+    senha_role: str = "",
+) -> dict:
+    """
+    Cria/atualiza de forma idempotente uma role PostgreSQL de menor privilégio
+    (NOSUPERUSER NOCREATEDB NOCREATEROLE) com apenas DML (SELECT/INSERT/UPDATE/DELETE)
+    nas tabelas do schema public, evitando distribuir o superusuário 'postgres' às estações.
+    Em SQLite retorna no-op seguro.
+    """
+    import re
+
+    if not re.fullmatch(r"[a-z][a-z0-9_]{2,31}", nome_role or ""):
+        raise ValueError("Nome da role PostgreSQL inválido (use 3-32 chars alfanuméricos minúsculos/underscore).")
+
+    if engine.dialect.name != "postgresql":
+        return {"aplicado": False, "motivo": "dialeto_nao_postgresql", "role": nome_role}
+
+    senha_final = (senha_role or "").strip() or secrets.token_urlsafe(18)
+    with engine.begin() as conn:
+        existe = conn.execute(
+            text("SELECT 1 FROM pg_roles WHERE rolname = :r"),
+            {"r": nome_role},
+        ).scalar_one_or_none()
+        if not existe:
+            conn.execute(
+                text(f"CREATE ROLE {nome_role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :pwd"),
+                {"pwd": senha_final},
+            )
+        else:
+            conn.execute(
+                text(f"ALTER ROLE {nome_role} NOSUPERUSER NOCREATEDB NOCREATEROLE"),
+            )
+        conn.execute(text(f"GRANT USAGE ON SCHEMA public TO {nome_role}"))
+        conn.execute(text(f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {nome_role}"))
+        conn.execute(text(f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {nome_role}"))
+        conn.execute(text(f"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {nome_role}"))
+        conn.execute(text(f"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO {nome_role}"))
+
+    return {"aplicado": True, "role": nome_role, "criada": not bool(existe)}
+
+
 def main():
     print("=" * 70)
     print("SETUP DO BANCO DE DADOS - FAZENDA DE IMPRESSÃO 3D SAAS")
     print("=" * 70)
 
     is_reset = "--reset" in sys.argv
+    criar_app_role = "--create-app-role" in sys.argv
 
     try:
         garantir_flask_secret_key_no_env()
-        print("[*] Chave persistente FLASK_SECRET_KEY verificada no arquivo .env.")
+        garantir_internal_event_token_no_env()
+        print("[*] Chaves persistentes FLASK_SECRET_KEY e INTERNAL_EVENT_TOKEN verificadas no arquivo .env.")
     except Exception as exc_env:
-        print(f"[!] Aviso: não foi possível verificar/persistir FLASK_SECRET_KEY no .env: {exc_env}")
+        print(f"[!] Aviso: não foi possível verificar/persistir chaves no .env: {exc_env}")
 
     ok, msg = testar_conexao_db()
     if not ok:
@@ -282,6 +331,10 @@ def main():
         sys.exit(1)
 
     semear_dados_iniciais(is_reset=is_reset)
+
+    if criar_app_role:
+        res_role = garantir_role_postgresql_menor_privilegio()
+        print(f"[*] Role PostgreSQL de menor privilégio: {res_role}")
 
 
 if __name__ == "__main__":
